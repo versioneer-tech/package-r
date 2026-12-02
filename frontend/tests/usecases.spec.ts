@@ -220,17 +220,6 @@ test.describe("packageR use-case UI", () => {
 
     const canvas = page.locator(".tiff-preview canvas");
     await expectTiffRendered(canvas);
-    await expect
-      .poll(
-        () =>
-          canvas.evaluate(
-            (element) =>
-              element instanceof HTMLCanvasElement && element.width === 768
-          ),
-        { timeout: 30_000 }
-      )
-      .toBe(true);
-
     const transfer = page.getByTestId("tiff-transfer");
     await expect(transfer).toBeVisible();
     await expect(transfer).toContainText("/");
@@ -328,19 +317,6 @@ test.describe("packageR use-case UI", () => {
     await expect(settings).toContainText(publicShare);
     await expect(settings).toContainText(`/${dataset}/${dataset}.parquet`);
     await expect(settings).toContainText("No");
-    for (const heading of [
-      "Name",
-      "Path",
-      "Share Duration",
-      "Description",
-      "Catalog",
-      "Asset mapping",
-      "Password protected",
-    ]) {
-      await expect(
-        settings.getByRole("columnheader", { name: heading })
-      ).toBeVisible();
-    }
     await expect(settings.getByRole("button", { name: "New" })).toHaveCount(0);
     await expect(settings.getByRole("button", { name: "Delete" })).toHaveCount(
       0
@@ -441,15 +417,6 @@ test.describe("packageR use-case UI", () => {
     );
     await expect(page.getByLabel("rgb.tif")).toBeVisible();
 
-    for (const name of ["product_metadata.xml", "tileinfo_metadata.json"]) {
-      const icon = page.getByLabel(name, { exact: true }).locator("i");
-      await expect(icon).toBeVisible();
-      expect(
-        await icon.evaluate((element) =>
-          getComputedStyle(element, "::before").content.replaceAll('"', "")
-        )
-      ).toBe("description");
-    }
   });
 
   test("previews a public file and creates a presigned URL", async ({

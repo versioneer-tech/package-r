@@ -3,6 +3,7 @@
 
 name: Tests
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches:
@@ -38,7 +39,7 @@ jobs:
           BASE_REVISION: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_REVISION: ${{ github.sha }}
         run: |
-          if [[ "${EVENT_NAME}" == workflow_dispatch ]]; then
+          if [[ "${EVENT_NAME}" == workflow_dispatch || "${GITHUB_REF}" == refs/tags/* ]]; then
             python3 scripts/ci-checks.py >> "${GITHUB_OUTPUT}"
           else
             python3 scripts/ci-checks.py --base "${BASE_REVISION}" --head "${HEAD_REVISION}" >> "${GITHUB_OUTPUT}"

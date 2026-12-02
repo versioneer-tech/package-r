@@ -14,80 +14,59 @@ concurrency:
   queue: max
 
 jobs:
+  select_release_checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run_full_ci: ${{ steps.select.outputs.run_full_ci }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Reuse or wait for full Tests
+        id: select
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/release_checks.py --repository "$GITHUB_REPOSITORY" \
+            --commit "$(git rev-parse HEAD)" --run-id "$GITHUB_RUN_ID" \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            >> "$GITHUB_OUTPUT"
+
+  full_tests:
+    needs: select_release_checks
+    if: needs.select_release_checks.outputs.run_full_ci == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/pr.yaml
+
   verify_release_commit:
+    needs: [select_release_checks, full_tests]
+    if: >-
+      always() && needs.select_release_checks.result == 'success' &&
+      ((needs.select_release_checks.outputs.run_full_ci == 'true' && needs.full_tests.result == 'success') ||
+       (needs.select_release_checks.outputs.run_full_ci == 'false' && needs.full_tests.result == 'skipped'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      actions: read
       contents: read
     steps:
       - name: Checkout release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Verify full main-branch tests
+        with:
+          persist-credentials: false
+      - name: Recheck default-branch protection
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
         run: |
-          set -euo pipefail
-          default_branch="$(
-            curl --fail --silent --show-error --location \
-              --header "Accept: application/vnd.github+json" \
-              --header "Authorization: Bearer ${GH_TOKEN}" \
-              --header "X-GitHub-Api-Version: 2022-11-28" \
-              "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}" |
-              jq -er '.default_branch | select(type == "string" and length > 0) | @uri'
-          )"
-          branch="$(
-            curl --fail --silent --show-error --location \
-              --header "Accept: application/vnd.github+json" \
-              --header "Authorization: Bearer ${GH_TOKEN}" \
-              --header "X-GitHub-Api-Version: 2022-11-28" \
-              "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/branches/${default_branch}"
-          )"
-          if ! jq -e '.protected == true' <<<"${branch}" >/dev/null; then
-            printf 'The default branch must be protected before publication.\n' >&2
-            exit 1
-          fi
-          release_commit="$(git rev-parse HEAD)"
-          workflow_runs="$(
-            curl --fail --silent --show-error --location --get \
-              --header "Accept: application/vnd.github+json" \
-              --header "Authorization: Bearer ${GH_TOKEN}" \
-              --header "X-GitHub-Api-Version: 2022-11-28" \
-              --data-urlencode "branch=main" \
-              --data-urlencode "head_sha=${release_commit}" \
-              --data-urlencode "status=success" \
-              --data-urlencode "per_page=100" \
-              "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/workflows/pr.yaml/runs"
-          )"
-
-          while IFS= read -r run_id; do
-            jobs="$(
-              curl --fail --silent --show-error --location \
-                --header "Accept: application/vnd.github+json" \
-                --header "Authorization: Bearer ${GH_TOKEN}" \
-                --header "X-GitHub-Api-Version: 2022-11-28" \
-                "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/jobs?per_page=100"
-            )"
-            if jq -e '
-              .jobs as $jobs |
-              all(["lint_backend", "lint_frontend", "build", "tests", "required_checks"][];
-                  . as $name | any($jobs[]; .name == $name and .conclusion == "success"))
-            ' <<<"${jobs}" >/dev/null; then
-              exit 0
-            fi
-          done < <(jq -r --arg commit "${release_commit}" '
-            .workflow_runs[] | select(.head_sha == $commit and .head_branch == "main"
-              and .conclusion == "success" and (.event == "push" or .event == "workflow_dispatch")) | .id
-          ' <<<"${workflow_runs}")
-          printf 'Release commit %s needs a full successful Tests run on main.\n' \
-            "${release_commit}" >&2
-          printf 'For a documentation-only commit, run Tests manually on main.\n' >&2
-          exit 1
+          python3 scripts/release_checks.py --repository "$GITHUB_REPOSITORY" --check-protection
 
   candidate:
     needs: verify_release_commit
+    if: ${{ !cancelled() && needs.verify_release_commit.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:

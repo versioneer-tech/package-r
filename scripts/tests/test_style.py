@@ -1,6 +1,5 @@
-"""Check style violations and permitted source differences."""
+"""Check documentation validation, local links, and dependency pins."""
 
-import copy
 import importlib.util
 import tempfile
 import unittest
@@ -15,17 +14,13 @@ SPEC.loader.exec_module(STYLE)
 
 
 class StyleTests(unittest.TestCase):
-    def test_mkdocs_semantics_allow_wording_and_map_order_changes(self):
+    def test_missing_canonical_url_or_strict_link_validation_is_rejected(self):
         config = yaml.safe_load((ROOT / "mkdocs.yml").read_text())
-        config["site_name"] = "A different display name"
-        config["theme"]["features"].reverse()
-        config["nav"][1]["How-to guides"][0] = {"Start here": "how-to-guides/get-started.md"}
         errors = []
         STYLE.mkdocs_checks(config, errors)
         self.assertEqual(errors, [])
-        for change in ("site_url", "markdown_extensions", "validation"):
-            invalid = copy.deepcopy(config)
-            invalid.pop(change)
+        for change in ("site_url", "validation"):
+            invalid = {key: value for key, value in config.items() if key != change}
             errors = []
             STYLE.mkdocs_checks(invalid, errors)
             self.assertTrue(errors, change)

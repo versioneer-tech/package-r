@@ -109,7 +109,7 @@ and a local STAC Browser.
 
 | Command | Result and services |
 | --- | --- |
-| `make check docs` | File, style, Go, frontend, type, OpenAPI, and strict documentation checks; no app service. |
+| `make check docs` | File, dependency pin, Go, frontend, type, OpenAPI, and strict documentation checks; no app service. |
 | `make test-tooling test-unit test-race` | Repository tests, Go units, and race checks; no external service. |
 | `make setup-tests && make test` | Full test suite. API and browser tests start and stop their own loopback rclone S3 and app services. |
 | `make candidate VERSION=snapshot-local` | Saved production binary and OCI image in `dist/candidate/`; needs Docker Buildx. |

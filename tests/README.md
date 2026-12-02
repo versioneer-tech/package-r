@@ -35,7 +35,7 @@ also run on its own:
 | Command | Checks |
 | --- | --- |
 | `make test-check` | C/C++ library versions, required tools, and a headless Chromium launch |
-| `make test-tooling` | Repository tools, hooks, CI selection, and release gates |
+| `make test-tooling` | CI selection, secret-scan boundaries, installer and cleanup safety, and release/security gates |
 | `make test-unit` | All Go unit tests |
 | `make test-race` | Race detection in authentication, cache, HTTP, logging, metrics, and rclone storage code |
 | `make test-integration` | API operations through local rclone S3 |
@@ -131,8 +131,9 @@ changes. Empty or unavailable comparisons select full checks.
 
 For `docs_only=true`, run `make lint-files test-tooling docs`. Otherwise,
 also run `make test` and the applicable lint, build, and security checks.
-CI uses the same selector. Manual CI runs use the full suite. Browser screenshot
-baselines, Markdown test fixtures, and frontend assets require full checks.
+CI uses the same selector. Manual CI runs and release calls use the full suite.
+Browser screenshot baselines, Markdown test fixtures, and frontend assets
+require full checks.
 
 Lint, documentation, build, and vulnerability checks have separate Make targets.
 See [release security checks](../SECURITY.md#release-checks) for `make vulncheck`

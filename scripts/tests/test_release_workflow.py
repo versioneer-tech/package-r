@@ -2,13 +2,16 @@
 
 import json
 import os
-import shutil
 import subprocess
-import tempfile
+import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import release_checks
 
 ROOT = Path(__file__).resolve().parents[2]
 COMMIT = "a" * 40
@@ -27,13 +30,15 @@ class RequiredChecksTests(unittest.TestCase):
             }
             results["changes"]["outputs"] = {"docs_only": docs_only}
             cases = [("selected states", results, True)]
-            for job in results:
-                for state in ("success", "skipped", "failure", "cancelled", None):
-                    if state == results[job]["result"]:
-                        continue
-                    changed = json.loads(json.dumps(results))
-                    changed[job]["result"] = state
-                    cases.append((f"{job}={state}", changed, False))
+            mutations = [(job, "failure") for job in results]
+            mutations += [
+                ("lint_files", "skipped"), ("tests", "cancelled"), ("tests", None),
+                ("tests", "success" if docs_only == "true" else "skipped"),
+            ]
+            for job, state in mutations:
+                changed = json.loads(json.dumps(results))
+                changed[job]["result"] = state
+                cases.append((f"{job}={state}", changed, False))
             for selection in (None, "", "unexpected"):
                 changed = json.loads(json.dumps(results))
                 changed["changes"]["outputs"] = {"docs_only": selection}
@@ -48,76 +53,55 @@ class RequiredChecksTests(unittest.TestCase):
                     self.assertEqual(result.returncode == 0, allowed, result.stderr)
 
 
-@unittest.skipUnless(shutil.which("jq"), "jq is required for the release gate")
 class ReleaseWorkflowTests(unittest.TestCase):
-    def test_release_requires_full_tests_on_the_same_main_commit(self):
-        workflow = yaml.safe_load((ROOT / ".github/workflows/tag.yaml").read_text())
-        script = next(
-            step["run"] for step in workflow["jobs"]["verify_release_commit"]["steps"]
-            if "run" in step
+    def test_reuse_or_run_full_tests_for_the_exact_commit(self):
+        cases = (
+            ("full push", {}, "success", False),
+            ("full manual run", {"event": "workflow_dispatch"}, "success", False),
+            ("failed tests", {}, "failure", ValueError),
+            ("docs only", {}, "skipped", True),
+            ("missing tests", {}, None, ValueError),
+            ("other commit", {"head_sha": "b" * 40}, "success", True),
+            ("other branch", {"head_branch": "feature"}, "success", True),
+            ("PR run", {"event": "pull_request"}, "success", True),
         )
-        ci_cases = (
-            ("full push", {}, "success", True),
-            ("full manual run", {"event": "workflow_dispatch"}, "success", True),
-            ("failed tests", {}, "failure", False),
-            ("docs only", {}, "skipped", False),
-            ("missing tests", {}, None, False),
-            ("other commit", {"head_sha": "b" * 40}, "success", False),
-            ("other branch", {"head_branch": "feature"}, "success", False),
-            ("PR run", {"event": "pull_request"}, "success", False),
-        )
-        cases = [(*case, '{"protected": true}') for case in ci_cases]
-        cases.extend(
-            (name, {}, "success", False, response)
-            for name, response in (
-                ("unprotected default branch", '{"protected": false}'),
-                ("missing protection status", '{}'),
-                ("invalid protection status", '{"protected": "true"}'),
-                ("invalid branch response", 'invalid JSON'),
-                ("branch API failure", None),
-            )
-        )
-        with tempfile.TemporaryDirectory(prefix="test-release-gate-") as directory:
-            root = Path(directory)
-            for name, body in {
-                "git": f"printf '%s\\n' {COMMIT}",
-                "curl": 'for url do :; done\ncase "$url" in\n'
-                        '  */repos/test/project) cat "$TEST_RELEASE_DIR/repository.json" ;;\n'
-                        '  */branches/release%2Fmain) cat "$TEST_RELEASE_DIR/branch.json" ;;\n'
-                        '  */jobs?*) cat "$TEST_RELEASE_DIR/jobs.json" ;;\n'
-                        '  */actions/workflows/pr.yaml/runs) cat "$TEST_RELEASE_DIR/runs.json" ;;\n'
-                        '  *) exit 22 ;;\nesac',
-            }.items():
-                executable = root / name
-                executable.write_text("#!/bin/sh\n" + body + "\n")
-                executable.chmod(0o755)
-            environment = {
-                "TEST_RELEASE_DIR": str(root), "PATH": str(root) + os.pathsep + os.defpath,
-                "GH_TOKEN": "test-token", "GITHUB_API_URL": "https://api.invalid",
-                "GITHUB_REPOSITORY": "test/project",
-            }
-            (root / "repository.json").write_text(json.dumps({"default_branch": "release/main"}))
-            for name, changes, test_result, allowed, branch_response in cases:
-                with self.subTest(case=name):
-                    branch_file = root / "branch.json"
-                    if branch_response is None:
-                        branch_file.unlink(missing_ok=True)
+        for name, changes, test_result, expected in cases:
+            with self.subTest(case=name):
+                run = {
+                    "id": 1, "run_attempt": 1, "head_sha": COMMIT, "head_branch": "main",
+                    "status": "completed", "conclusion": "success", "event": "push",
+                    "html_url": "https://example.com/test-run", **changes,
+                }
+                always = {"changes", "lint_files", "docs", "required_checks"}
+                names = always | {"lint_backend", "lint_frontend", "build", "tests"}
+                names |= ({"security", "go_vulnerabilities"} if test_result == "skipped"
+                          else {"security / security", "go_vulnerabilities / scan"})
+                jobs = [{"name": job, "conclusion": "skipped" if test_result == "skipped"
+                         and job not in always else "success"} for job in names]
+                jobs = [job for job in jobs if job["name"] != "tests"]
+                if test_result is not None:
+                    jobs.append({"name": "tests", "conclusion": test_result})
+                responses = {
+                    "repos/test/project": {"default_branch": "release/main"},
+                    "repos/test/project/branches/release%2Fmain": {"protected": True},
+                    f"repos/test/project/actions/workflows/tag.yaml/runs?head_sha={COMMIT}&per_page=100&page=1": {"workflow_runs": []},
+                    f"repos/test/project/actions/workflows/pr.yaml/runs?head_sha={COMMIT}&per_page=100&page=1": {"workflow_runs": [run]},
+                    "repos/test/project/actions/runs/1/attempts/1/jobs?per_page=100&page=1": {"jobs": jobs},
+                }
+                with patch.object(release_checks, "api", side_effect=responses.__getitem__):
+                    if expected is ValueError:
+                        with self.assertRaises(ValueError):
+                            release_checks.select("test/project", COMMIT, 2, 0, lambda message: None)
                     else:
-                        branch_file.write_text(branch_response)
-                    run = {
-                        "id": 1, "head_sha": COMMIT, "head_branch": "main",
-                        "conclusion": "success", "event": "push", **changes,
-                    }
-                    (root / "runs.json").write_text(json.dumps({"workflow_runs": [run]}))
-                    jobs = [
-                        {"name": job, "conclusion": "success"}
-                        for job in ("lint_backend", "lint_frontend", "build", "required_checks")
-                    ]
-                    if test_result is not None:
-                        jobs.append({"name": "tests", "conclusion": test_result})
-                    (root / "jobs.json").write_text(json.dumps({"jobs": jobs}))
-                    result = subprocess.run(
-                        ["bash", "-c", script], env=environment,
-                        capture_output=True, text=True, check=False,
-                    )
-                    self.assertEqual(result.returncode == 0, allowed, result.stdout + result.stderr)
+                        self.assertEqual(release_checks.select("test/project", COMMIT, 2, 0,
+                                                              lambda message: None), expected)
+
+    def test_unprotected_or_unavailable_branch_status_blocks_release(self):
+        for status in (False, None, "true"):
+            with self.subTest(status=status), patch.object(release_checks, "api", side_effect=[
+                {"default_branch": "main"}, {"protected": status},
+            ]), self.assertRaises(ValueError):
+                release_checks.require_protected_branch("test/project")
+        with patch.object(release_checks, "api", side_effect=OSError("test API failure")):
+            with self.assertRaises(OSError):
+                release_checks.require_protected_branch("test/project")

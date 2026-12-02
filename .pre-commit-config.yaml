@@ -50,7 +50,7 @@ repos:
   - repo: local
     hooks:
       - id: repository-style
-        name: Repository style and documentation inputs
+        name: Documentation inputs and dependency pins
         entry: uv run --locked --only-group tools python scripts/check_style.py
         language: system
         pass_filenames: false

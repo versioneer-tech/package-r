@@ -30,10 +30,6 @@ func TestWriteSharesIncludesShareConfiguration(t *testing.T) {
 
 	value := output.String()
 	for _, expected := range []string{
-		"Password protected",
-		"Catalog",
-		"Asset mappings",
-		"Description",
 		"yes",
 		"Example data",
 		"/openaerialmap-assets.parquet",

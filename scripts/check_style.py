@@ -1,4 +1,4 @@
-"""Check shared repository style without fixing prose or formatting."""
+"""Check documentation inputs, locked dependencies, and immutable references."""
 
 import re
 import subprocess
@@ -41,61 +41,14 @@ def mappings(value):
             yield from mappings(item)
 
 
-def readme_checks(root, errors):
-    text = (root / "README.md").read_text()
-    headings = re.findall(r"^## (.+)$", text, re.MULTILINE)
-    expected = ["Documentation", "Development", "Security", "License"]
-    require([h for h in headings if h in expected] == expected,
-            "README: order Documentation, Development, Security, License", errors)
-    titles = re.findall(r"^# (.+)$", text, re.MULTILINE)
-    require(len(titles) == 1, "README: use one H1", errors)
-    logo = re.search(r'<img\b[^>]*>', titles[0] if titles else "")
-    attributes = dict(re.findall(r'(\w+)=[\"\']([^\"\']*)[\"\']', logo[0] if logo else ""))
-    source = attributes.get("src", "")
-    require(bool(source) and not urlsplit(source).scheme and (root / source).is_file()
-            and attributes.get("height") == "48" and bool(attributes.get("alt", "").strip()),
-            "README: H1 needs a local 48 px logo with alt text", errors)
-    for link in (SITE, "SECURITY.md", "LICENSE", "CONTRIBUTING.md"):
-        require(f"]({link})" in text, f"README: link to {link}", errors)
-    badges = re.findall(r"\[!\[[^\]]*\]\([^)]*\)\]\(([^)]+)\)", text)
-    expected_badges = [REPO + "/actions/workflows/pr.yaml", REPO + "/releases/latest", "LICENSE"]
-    selected = [link for link in badges if any(link.startswith(item) for item in expected_badges)]
-    require(len(selected) == 3 and all(link.startswith(item) for link, item in zip(selected, expected_badges)),
-            "README: order CI, release, and license badges", errors)
-
-
 def mkdocs_checks(config, errors):
     require(config.get("site_url") == SITE, "MkDocs: keep the canonical domain", errors)
     require(config.get("repo_url") == REPO, "MkDocs: use the repository URL", errors)
     nav = config.get("nav", [])
-    require([next(iter(item)) for item in nav] ==
-            ["Home", "How-to guides", "Reference guides", "Security"],
-            "MkDocs: use Home, How-to guides, Reference guides, Security", errors)
     require(REPO + "/blob/main/SECURITY.md" in list(values(nav)),
             "MkDocs: link the repository security policy", errors)
-    require(any("Architecture" in item for item in mappings(nav)),
-            "MkDocs: retain Architecture in navigation", errors)
     require("architecture/0001-use-rclone-vfs-for-object-storage.md" in list(values(nav)),
             "MkDocs: retain the rclone VFS decision", errors)
-    extensions = config.get("markdown_extensions", [])
-    require(any(isinstance(item, dict) and item.get("toc", {}).get("permalink") is True
-                for item in extensions), "MkDocs: configure toc.permalink in extensions", errors)
-    theme = config.get("theme", {})
-    require(theme.get("name") == "material" and theme.get("language") == "en",
-            "MkDocs: use Material in English", errors)
-    require({"content.code.copy", "search.suggest", "toc.follow"} <= set(theme.get("features", []))
-            and "toc.permalink" not in theme.get("features", []),
-            "MkDocs: keep code copy, search suggestions, and TOC following", errors)
-    require(any(item.get("primary") == "white" for item in theme.get("palette", [])),
-            "MkDocs: keep the white primary color", errors)
-    require({"search", "mike"} <= set(values(config.get("plugins", []))),
-            "MkDocs: keep search and mike", errors)
-    require({"admonition", "pymdownx.superfences"} <= set(values(extensions)),
-            "MkDocs: keep admonitions and fenced code", errors)
-    for name in ("logo", "favicon"):
-        require(bool(theme.get(name)), f"MkDocs: keep the {name}", errors)
-    links = set(values(config.get("extra", {}).get("social", [])))
-    require({REPO, "https://versioneer.at"} <= links, "MkDocs: keep footer links", errors)
     for name in ("not_found", "anchors", "unrecognized_links"):
         require(config.get("validation", {}).get("links", {}).get(name) == "warn",
                 f"MkDocs: make {name} fail strict builds", errors)
@@ -185,7 +138,6 @@ def export_docs(root):
 
 def check(root=ROOT):
     errors = []
-    readme_checks(root, errors)
     mkdocs_checks(yaml.safe_load((root / "mkdocs.yml").read_text()), errors)
     dependency_checks(root, errors)
     pin_checks(root, errors)

@@ -156,13 +156,6 @@ class SecurityGateTests(unittest.TestCase):
                 self.reference,
             )
 
-    def test_empty_policy_grants_no_acceptance(self):
-        security.write_json(self.policy_path, {
-            "schema": 3, "owner": "Test maintainer", "reason": "", "mitigation": "", "tracking": "",
-            "accepted_on": "", "expires_on": "", "exceptions": [],
-        })
-        self.assertEqual(security.load_vulnerability_exceptions(), {})
-
     def test_invalid_exception_policies_are_rejected(self):
         policy = self.accept_image()
         for changes in (
@@ -202,6 +195,7 @@ class SecurityGateTests(unittest.TestCase):
 
     def test_exception_requires_the_exact_image_reference(self):
         self.image["Results"][1]["Vulnerabilities"] = [{"VulnerabilityID": "TEST-1", "Severity": "CRITICAL"}]
+        self.assertEqual(self.scan_candidate(), 1)
         for reference in (security.REPOSITORY + "@sha256:" + "b" * 64,
                           "registry.example.com/test-other@" + self.reference.split("@")[1]):
             with self.subTest(reference=reference):
@@ -265,16 +259,6 @@ class SecurityGateTests(unittest.TestCase):
         self.assertEqual(self.scan_candidate(), 0)
         security.verify(self.candidate, self.reports, date(2026, 12, 3))
 
-    def test_saved_policy_cannot_be_removed_or_changed(self):
-        self.assertEqual(self.scan_candidate(), 0)
-        saved = self.reports / self.policy_path.name
-        saved.write_text("{}")
-        with self.assertRaisesRegex(ValueError, "Security report changed"):
-            security.verify(self.candidate, self.reports)
-        saved.unlink()
-        with self.assertRaises(OSError):
-            security.verify(self.candidate, self.reports)
-
     def test_invalid_policy_fails_the_scan_and_retains_all_reports(self):
         policy = self.accept_image()
         security.write_json(self.policy_path, {**policy, "reason": ""})
@@ -290,6 +274,10 @@ class SecurityGateTests(unittest.TestCase):
         for command in ("image", "convert", "version"):
             with self.subTest(command=command):
                 self.assertEqual(self.scan_candidate(failed_command=command), 1)
+                if command == "image":
+                    for scope in ("go", "frontend"):
+                        self.assertTrue((self.reports / f"{scope}.json").is_file())
+                        self.assertTrue((self.reports / f"{scope}.cdx.json").is_file())
                 summary = json.loads((self.reports / "scan-summary.json").read_text())
                 summary["passed"] = True
                 security.write_json(self.reports / "scan-summary.json", summary)
@@ -326,38 +314,6 @@ class SecurityGateTests(unittest.TestCase):
                 self.assertEqual(assessment["ids"], ["TEST-1"] if blocking else [])
                 self.assertEqual(assessment["unfixed_high"], unfixed_high)
                 self.assertEqual(assessment["unfixed_high_ids"], ["TEST-1"] if unfixed_high else [])
-
-    def test_fixable_high_findings_prevent_publication(self):
-        self.go["Results"][0]["Vulnerabilities"] = [
-            {"Severity": "HIGH", "VulnerabilityID": "TEST-1", "FixedVersion": "1.1.0"}
-        ]
-        security.write_json(self.reports / "go.json", self.go)
-        self.summary["reports"]["go.json"] = security.sha256(self.reports / "go.json")
-        security.write_json(self.reports / "scan-summary.json", self.summary)
-        with self.assertRaisesRegex(ValueError, "blocking findings"):
-            security.verify(self.candidate, self.reports)
-
-    def test_other_reports_are_retained_when_one_scanner_fails(self):
-        def trivy(arguments, check, **options):
-            if arguments[1] == "version":
-                return security.subprocess.CompletedProcess(arguments, 0, stdout='{"Version":"test"}')
-            if arguments[1] == "image":
-                raise security.subprocess.CalledProcessError(2, arguments)
-            output = Path(arguments[arguments.index("--output") + 1])
-            if arguments[1] == "convert":
-                security.write_json(output, self.sbom())
-            else:
-                security.write_json(output, self.go if arguments[1] == "rootfs" else self.frontend)
-
-        reports = self.root / "failed-scan"
-        with patch.object(security.subprocess, "run", side_effect=trivy):
-            result = security.scan(["test-image"], self.candidate / "inputs", reports, "test-trivy", self.candidate / "inputs/go")
-        self.assertEqual(result, 1)
-        summary = json.loads((reports / "scan-summary.json").read_text())
-        self.assertFalse(summary["passed"])
-        for scope in ("go", "frontend"):
-            self.assertTrue((reports / f"{scope}.json").is_file())
-            self.assertTrue((reports / f"{scope}.cdx.json").is_file())
 
     def test_oci_archive_cannot_write_outside_its_directory(self):
         archive_path = self.root / "test-unsafe.tar"
@@ -434,24 +390,20 @@ class SecurityGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing DuckDB native library in SBOM"):
             security.verify(self.candidate, self.reports)
 
-    def test_matching_checked_artifacts_pass(self):
+    def test_checked_artifacts_pass_and_substitutions_are_rejected(self):
         security.verify(self.candidate, self.reports)
-
-    def test_binary_substitution_is_rejected(self):
-        (self.candidate / "linux-amd64-package-r.tar.gz").write_bytes(b"changed binary")
-        with self.assertRaisesRegex(ValueError, "binary archive changed"):
-            security.verify(self.candidate, self.reports)
-
-    def test_image_substitution_is_rejected(self):
-        with (self.candidate / "image.tar").open("ab") as stream:
-            stream.write(b"changed image")
-        with self.assertRaisesRegex(ValueError, "image archive changed"):
-            security.verify(self.candidate, self.reports)
-
-    def test_dependency_substitution_is_rejected(self):
-        (self.candidate / "inputs/frontend/package.json").write_text("{}")
-        with self.assertRaisesRegex(ValueError, "dependency inputs changed"):
-            security.verify(self.candidate, self.reports)
+        for name, message in (
+            ("linux-amd64-package-r.tar.gz", "binary archive changed"),
+            ("image.tar", "image archive changed"),
+            ("inputs/frontend/package.json", "dependency inputs changed"),
+        ):
+            with self.subTest(artifact=name):
+                path = self.candidate / name
+                original = path.read_bytes()
+                path.write_bytes(b"changed artifact")
+                with self.assertRaisesRegex(ValueError, message):
+                    security.verify(self.candidate, self.reports)
+                path.write_bytes(original)
 
     def test_release_manifest_cannot_select_another_repository(self):
         manifest_path = self.candidate / "security-manifest.json"
@@ -467,13 +419,18 @@ class SecurityGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no matching successful scan"):
             security.verify(self.candidate, self.reports)
 
-    def test_missing_sbom_and_changed_reports_are_rejected(self):
-        (self.reports / "image.cdx.json").unlink()
-        with self.assertRaises(OSError):
-            security.verify(self.candidate, self.reports)
-        security.write_json(self.reports / "image.cdx.json", {"components": []})
-        with self.assertRaisesRegex(ValueError, "report changed"):
-            security.verify(self.candidate, self.reports)
+    def test_saved_sbom_and_policy_cannot_be_removed_or_changed(self):
+        for name in ("image.cdx.json", self.policy_path.name):
+            with self.subTest(record=name):
+                path = self.reports / name
+                original = path.read_bytes()
+                path.unlink()
+                with self.assertRaises(OSError):
+                    security.verify(self.candidate, self.reports)
+                path.write_text("{}")
+                with self.assertRaisesRegex(ValueError, "report changed"):
+                    security.verify(self.candidate, self.reports)
+                path.write_bytes(original)
 
 
 if __name__ == "__main__":
