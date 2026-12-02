@@ -14,13 +14,9 @@ libraries. This can ask for `sudo`. Run setup again after a Playwright update.
 
 ### Requirements
 
-Install these tools before setup:
-
-- glibc 2.38 or newer and libstdc++ with `GLIBCXX_3.4.32` support.
-- Go, a C/C++ toolchain, and binutils. DuckDB needs CGO.
-- Node.js and pnpm, as specified in `frontend/package.json`.
-- Python 3.11 or newer, uv, and jq.
-- rclone 1.76 or newer. Set `RCLONE_BIN` to an absolute path if it is not on `PATH`.
+Use the [prerequisites by task](../README.md#setup) for Go/CGO, frontend,
+Python tools, local S3, Chromium, and fixture downloads. Candidate checks have
+additional Docker requirements. All Python test tools use the root uv lock.
 
 `make test-check` checks library versions and tools, then launches headless
 Chromium. If a library is too old or a required tool or browser is missing,
@@ -56,7 +52,7 @@ not use cloud accounts.
 this fixture:
 
 ```bash
-uv run --no-project --with-requirements tests/requirements.txt \
+uv run --locked --only-group test \
   python scripts/download_sentinel2.py
 ```
 
@@ -67,7 +63,7 @@ for the source data and format.
 ### API integration tests
 
 `make test-integration` starts rclone S3 and packageR on loopback addresses.
-It supplies the pinned STAC validator through uv when needed. The harness
+It supplies the STAC validator from the root uv lock. The harness
 selects free ports, waits for readiness, and stops its own processes.
 
 It checks:

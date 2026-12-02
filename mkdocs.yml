@@ -8,17 +8,28 @@ repo_name: versioneer-tech/package-r
 copyright: "Copyright &copy; 2026, Versioneer"
 nav:
   - Home: index.md
-  - User guides:
-      - Work with objects: how-to-guides/work-with-objects.md
-      - Package, share, and preview data: how-to-guides/share-and-preview-data.md
-  - Operator guides:
-      - Configuration: how-to-guides/configuration.md
-      - Kubernetes: how-to-guides/kubernetes.md
+  - How-to guides:
+      - Download and run: how-to-guides/get-started.md
+      - User guides:
+          - Work with objects: how-to-guides/work-with-objects.md
+          - Package, share, and preview data: how-to-guides/share-and-preview-data.md
+      - Operator guides:
+          - Configuration: how-to-guides/configuration.md
+          - Kubernetes: how-to-guides/kubernetes.md
   - Reference guides:
       - HTTP API: reference-guides/http-api.md
       - Architecture:
           - ADR-001 Embedded rclone VFS: architecture/0001-use-rclone-vfs-for-object-storage.md
           - ADR-002 Parquet catalogs as STAC: architecture/0002-publish-parquet-catalogs-as-stac.md
+  - Security: https://github.com/versioneer-tech/package-r/blob/main/SECURITY.md
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+  links:
+    not_found: warn
+    anchors: warn
+    unrecognized_links: warn
 plugins:
   - search
   - mike
@@ -26,6 +37,8 @@ markdown_extensions:
   - admonition
   - pymdownx.highlight
   - pymdownx.superfences
+  - toc:
+      permalink: true
 theme:
   name: material
   language: en
@@ -33,7 +46,6 @@ theme:
     - content.code.copy
     - search.suggest
     - toc.follow
-    - toc.permalink
   logo: imgs/logo.png
   favicon: imgs/favicon.ico
   palette:

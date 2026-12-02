@@ -1,17 +1,31 @@
 [project]
 name = "package-r-docs"
 version = "0.0.0"
-description = "Documentation environment for packageR"
+description = "Documentation and development tools for packageR"
 requires-python = ">=3.11"
-dependencies = [
+dependencies = []
+
+[dependency-groups]
+docs = [
   "mike==2.2.0",
   "mkdocs-material==9.8.2",
   "openapi-spec-validator==0.9.0",
 ]
 
-[dependency-groups]
-tooling = ["pre-commit==4.7.0", "pyyaml==6.0.3"]
+tools = ["pre-commit==4.7.0", "pyyaml==6.0.3"]
+test = [
+  "geopandas",
+  "numpy",
+  "pyarrow",
+  "pystac",
+  "pystac-client",
+  "rasterio",
+  "requests",
+  "stac-geoparquet",
+  "stac-check==1.14.0",
+]
 
 [tool.uv]
 package = false
 cache-dir = ".uv-cache"
+default-groups = ["docs", "tools", "test"]

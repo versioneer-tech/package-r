@@ -46,7 +46,7 @@ setup-tests: ## Install frontend test dependencies and download missing test dat
 			pnpm exec playwright install --with-deps chromium && node scripts/check-playwright.mjs; \
 		fi
 	$Q if [[ ! -f tests/data/vienna-s2l2a-26/vienna-s2l2a-26.parquet ]]; then \
-		uv run --no-project --with-requirements tests/requirements.txt \
+		uv run --locked --only-group test \
 			python scripts/download_sentinel2.py; \
 	fi
 
@@ -68,16 +68,11 @@ performance: ## Run the timed public presign workloads on an idle host
 
 .PHONY: test-tooling
 test-tooling: ## Check CI selection, secret scan boundaries, and release security gates
-	$Q uv run --locked --group tooling python -m unittest discover -s scripts/tests -v
+	$Q uv run --locked --only-group tools python -m unittest discover -s scripts/tests -v
 
 .PHONY: test-integration
 test-integration: ## Run API integration tests with local rclone S3
-	$Q if command -v stac-check >/dev/null 2>&1; then \
-		tests/integration/run.bash; \
-	else \
-		uv run --no-project --with-requirements tests/requirements.txt \
-			tests/integration/run.bash; \
-	fi
+	$Q uv run --locked --only-group test tests/integration/run.bash
 
 .PHONY: test-frontend
 test-frontend: ## Run frontend Playwright tests
@@ -87,8 +82,13 @@ test-frontend: ## Run frontend Playwright tests
 
 .PHONY: docs
 docs: ## Build documentation with strict validation
-	$Q uv run --locked openapi-spec-validator docs/reference-guides/openapi.yaml
-	$Q uv run --locked mkdocs build --strict
+	$Q uv run --locked --only-group tools python scripts/check_style.py
+	$Q uv run --locked --only-group docs openapi-spec-validator docs/reference-guides/openapi.yaml
+	$Q uv run --locked --only-group docs mkdocs build --strict
+
+.PHONY: docs-export
+docs-export: ## Refresh the Read the Docs requirements from the root lock
+	$Q uv export --locked --only-group docs --no-hashes --no-annotate --no-header --output-file docs/requirements.txt
 
 .PHONY: candidate
 candidate: build ## Build the binary, OCI image, and dependency scan inputs
@@ -100,21 +100,21 @@ candidate: build ## Build the binary, OCI image, and dependency scan inputs
 		--label "org.opencontainers.image.revision=$$(git rev-parse HEAD)" \
 		--label "org.opencontainers.image.version=$(VERSION)" \
 		--output type=oci,dest=dist/candidate/image.tar .
-	$Q uv run --locked --group tooling python scripts/security.py prepare \
+	$Q uv run --locked --only-group tools python scripts/security.py prepare \
 		--source . --candidate dist/candidate --version '$(VERSION)' --commit "$$(git rev-parse HEAD)"
 
 .PHONY: smoke-candidate
 smoke-candidate: ## Check the saved binary and image against local S3 storage
-	$Q uv run --locked --group tooling python scripts/smoke_candidate.py --candidate dist/candidate
+	$Q uv run --locked --only-group tools python scripts/smoke_candidate.py --candidate dist/candidate
 
 .PHONY: security
 security: $(trivy) ## Scan the existing candidate and enforce the release policy
-	$Q uv run --locked --group tooling python scripts/security.py scan \
+	$Q uv run --locked --only-group tools python scripts/security.py scan \
 		--candidate dist/candidate --reports build/security --trivy $(trivy)
 
 .PHONY: security-verify
 security-verify: ## Check that the candidate matches its successful scan
-	$Q uv run --locked --group tooling python scripts/security.py verify \
+	$Q uv run --locked --only-group tools python scripts/security.py verify \
 		--candidate dist/candidate --reports build/security
 
 .PHONY: vulncheck
@@ -124,7 +124,7 @@ vulncheck: $(govulncheck) ## Check Go source for calls to known vulnerable code
 
 .PHONY: security-rescan
 security-rescan: $(trivy) ## Scan a published release and its dependency manifests
-	$Q uv run --locked --group tooling python scripts/security.py rescan \
+	$Q uv run --locked --only-group tools python scripts/security.py rescan \
 		--source build/release-source --image '$(RELEASE_IMAGE)' \
 		--binary build/release-metadata/linux-amd64-package-r.tar.gz \
 		--manifest build/release-metadata/security-manifest.json \
@@ -135,15 +135,15 @@ security-rescan: $(trivy) ## Scan a published release and its dependency manifes
 # ------------------------------------------------------------------------------
 
 .PHONY: hooks
-hooks: ## Install commit and push hooks
-	$Q uv run --locked --group tooling pre-commit install
+hooks: ## Install file hooks
+	$Q uv run --locked --only-group tools pre-commit install
 
 .PHONY: check
 check: lint-files lint ## Run CI lint checks without tests or builds
 
 .PHONY: lint-files
 lint-files: ## Check file syntax, whitespace, Markdown, Dockerfiles, and secrets
-	$Q uv run --locked --group tooling pre-commit run --all-files --hook-stage manual
+	$Q uv run --locked --only-group tools pre-commit run --all-files --hook-stage manual
 
 .PHONY: lint
 lint: lint-frontend lint-backend ## Run all linters

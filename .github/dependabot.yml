@@ -64,7 +64,7 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
 
-  # uv also reads docs/requirements.txt and tests/requirements.txt.
+  # Documentation, repository tools, and tests share the root uv lock.
   - package-ecosystem: uv
     directory: /
     schedule:

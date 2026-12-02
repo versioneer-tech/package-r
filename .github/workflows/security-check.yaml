@@ -35,6 +35,12 @@ jobs:
           restore-keys: trivy-${{ runner.os }}-
       - name: Scan candidate and apply security policy
         run: make security
+      - name: Show security summary
+        if: always()
+        run: |
+          if test -f build/security/summary.md; then
+            cat build/security/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Retain JSON reports and SBOMs
         id: upload
         if: always()

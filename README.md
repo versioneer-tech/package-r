@@ -2,8 +2,8 @@
 
 [![CI & Trivy](https://img.shields.io/github/actions/workflow/status/versioneer-tech/package-r/pr.yaml?branch=main&event=push&label=CI%20%26%20Trivy)](https://github.com/versioneer-tech/package-r/actions/workflows/pr.yaml?query=branch%3Amain+event%3Apush)
 [![Latest release](https://img.shields.io/github/v/release/versioneer-tech/package-r)](https://github.com/versioneer-tech/package-r/releases/latest)
-[![Go version](https://img.shields.io/github/go-mod/go-version/versioneer-tech/package-r)](go.mod)
 [![License](https://img.shields.io/github/license/versioneer-tech/package-r)](LICENSE)
+[![Go version](https://img.shields.io/github/go-mod/go-version/versioneer-tech/package-r)](go.mod)
 
 packageR lets you share files and folders from S3-compatible storage through
 a web interface. Recipients open a share link in their browser without an
@@ -19,128 +19,113 @@ All users access storage through one S3 identity. Its storage policy controls
 which buckets and objects packageR can access. User scopes, path rules, and
 permissions further limit what each user can do.
 
-See the [packageR documentation](https://package-r.versioneer.at/) for setup,
-configuration, public packages, the HTTP API, and architecture decisions.
+## Documentation
 
-## Download and run
+See the [packageR documentation](https://package-r.versioneer.at/) for usage
+and configuration.
 
-### Connect to S3
+- [Download and run](https://package-r.versioneer.at/latest/how-to-guides/get-started/):
+  connect S3 storage and start the binary or Docker image.
+- [Work with objects](https://package-r.versioneer.at/latest/how-to-guides/work-with-objects/):
+  browse, upload, and manage files.
+- [Configuration](https://package-r.versioneer.at/latest/how-to-guides/configuration/)
+  and [HTTP API](https://package-r.versioneer.at/latest/reference-guides/http-api/).
 
-For an existing S3 service, set its connection details in the terminal where
-you will start packageR:
+After [initial setup](docs/how-to-guides/get-started.md#binary), start the
+downloaded binary:
 
 ```bash
-export AWS_ACCESS_KEY_ID='<your-access-key>'
-export AWS_SECRET_ACCESS_KEY='<your-secret-key>'
-export AWS_REGION='<your-region>'
-export AWS_ENDPOINT_URL='https://<your-s3-endpoint>'
+./package-r --address=127.0.0.1
 ```
 
-For AWS S3, run `unset AWS_ENDPOINT_URL`. The examples use a bucket named
-`data`; replace that name with your bucket.
+Open `http://127.0.0.1:8888` and sign in with the account created during setup.
 
-Or start local S3 storage. Install [rclone](https://rclone.org/downloads/)
-1.76 and run this in a separate terminal:
+## Development
+
+Run commands from the repository root. The backend uses Go and CGO; the
+frontend uses Vue and pnpm. Python tools use the root uv lockfile.
+
+### Setup
+
+Install only the host tools needed for your task. Make installs the pinned Go
+linters in `tools/bin/`. pnpm installs frontend tools from its frozen lockfile;
+uv supplies the `docs`, `tools`, and `test` groups in `.venv`.
+
+| Task | Prerequisites |
+| --- | --- |
+| Go build, unit tests, or race checks | Go from [go.mod](go.mod), a C/C++ toolchain, and binutils. DuckDB needs CGO. The full suite and release binary need glibc 2.38 or newer and libstdc++ with `GLIBCXX_3.4.32` support. |
+| Frontend build or lint | Node.js and pnpm from [frontend/package.json](frontend/package.json). Allowed dependency build scripts are in [pnpm-workspace.yaml](frontend/pnpm-workspace.yaml). |
+| Documentation and repository tools | Python 3.11 or newer and [uv](https://docs.astral.sh/uv/getting-started/installation/). Run `uv sync --locked`; no environment activation is needed. |
+| Local app, API, or browser tests | rclone 1.76 or newer for loopback S3, plus curl and jq. Set `RCLONE_BIN` to an absolute path if needed. No cloud account is used. |
+| Browser tests | Chromium and its system libraries. `make setup-tests` installs them if needed and can ask for `sudo`. CI supplies the pinned Playwright Ubuntu 24.04 container. |
+| Scientific test fixtures | `make setup-tests` downloads missing Vienna Sentinel-2 data with locked Python tools. This needs network access. Tests copy the fixtures and keep the source data unchanged. |
+| Production candidate and scans | Linux AMD64, Docker with Buildx, and Skopeo. Smoke checks need the local daemon at `/var/run/docker.sock`; Trivy is installed by Make after a checksum check. |
+
+Prepare Python and frontend tools, then install the file hooks:
+
+```bash
+uv sync --locked
+pnpm --dir frontend install --frozen-lockfile
+make hooks
+```
+
+### Build and run
+
+Build the frontend and embed it in `./package-r`:
+
+```bash
+make build
+./package-r version
+```
+
+For a local run, start loopback S3 in a separate terminal:
 
 ```bash
 mkdir -p local-s3/data
-rclone serve s3 ./local-s3 \
-  --addr 127.0.0.1:19100 \
-  --auth-key my-access-key,my-secret-key \
-  --config /dev/null
+rclone serve s3 ./local-s3 --addr 127.0.0.1:19100 \
+  --auth-key my-access-key,my-secret-key --config /dev/null
 ```
 
-Keep rclone running. The `local-s3/data` directory is the `data` bucket.
-Put files there to make them available to packageR.
-
-In the packageR terminal, set the local connection details:
+In the packageR terminal, use synthetic credentials and a separate state path:
 
 ```bash
 export AWS_ACCESS_KEY_ID=my-access-key
 export AWS_SECRET_ACCESS_KEY=my-secret-key
 export AWS_REGION=us-east-1
 export AWS_ENDPOINT_URL=http://127.0.0.1:19100
-```
-
-### Binary
-
-The Linux AMD64 binary is built on Ubuntu 24.04. It needs glibc 2.38 or newer
-and libstdc++ with `GLIBCXX_3.4.32` support. Use [Docker](#docker) on other hosts.
-
-Download and unpack the latest stable release:
-
-```bash
-curl -fL -o package-r.tar.gz \
-  https://github.com/versioneer-tech/package-r/releases/latest/download/linux-amd64-package-r.tar.gz
-tar -xzf package-r.tar.gz
-./package-r version
-```
-
-Create the initial user with explicit permissions and publish the `data`
-bucket root:
-
-```bash
-./package-r config init --root=data
-./package-r users add admin my-password \
-  --perm.create=true \
-  --perm.rename=true \
-  --perm.modify=true \
-  --perm.delete=true
-./package-r shares add admin my-share /
-
-./package-r
-```
-
-Open `http://127.0.0.1:8888` and sign in with the initial account created above.
-The public package is available without an account at
-`http://127.0.0.1:8888/share/my-share/`.
-
-### Docker
-
-The image includes the required libraries. Use the same image and volume for
-setup and startup. The volume keeps the database and caches between runs.
-
-This Linux example uses [host networking](https://docs.docker.com/engine/network/drivers/host/)
-so packageR and the browser can reach S3 at the same address. Signed download
-URLs also use this address.
-
-```bash
-image=ghcr.io/versioneer-tech/package-r:latest
-docker pull "$image"
-docker volume create package-r-state
-
-docker run --rm -v package-r-state:/home/package-r "$image" \
-  --database=/home/package-r/package-r.db config init --root=data
-docker run --rm -v package-r-state:/home/package-r "$image" \
-  --database=/home/package-r/package-r.db users add admin my-password \
+mkdir -p build/dev
+./package-r --database=build/dev/package-r.db config init --root=data
+./package-r --database=build/dev/package-r.db users add admin my-password \
   --perm.create=true --perm.rename=true --perm.modify=true --perm.delete=true
-docker run --rm -v package-r-state:/home/package-r "$image" \
-  --database=/home/package-r/package-r.db shares add admin my-share /
-
-docker run --rm --name package-r \
-  --network host \
-  -v package-r-state:/home/package-r \
-  -e PACKAGE_R_DATABASE=/home/package-r/package-r.db \
-  -e PACKAGE_R_ADDRESS=127.0.0.1 -e PACKAGE_R_ROOT=data \
-  -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \
-  -e AWS_REGION -e AWS_ENDPOINT_URL \
-  "$image"
+./package-r --database=build/dev/package-r.db --address=127.0.0.1
 ```
 
-The browser and public-share URLs are the same as in the binary setup.
-For hosted deployments, see the
-[Kubernetes operator guide](https://package-r.versioneer.at/latest/how-to-guides/kubernetes/)
-for an init-container example.
+Open `http://127.0.0.1:8888` and sign in with `admin` and `my-password`.
+Stop both processes with Ctrl+C. The database and local S3 files remain for
+the next run. See [local development](.vscode/README.md) for VS Code debugging
+and a local STAC Browser.
 
-## Development
+### Checks
 
-- [Contributing](CONTRIBUTING.md): issues and pull requests.
-- [Tests and performance](tests/README.md): tools, test data, and Make commands.
-- [Local development](.vscode/README.md): VS Code and STAC Browser.
-- [Local CI checks](SECURITY.md#run-checks-locally): check selection and the full
-  lint, test, candidate, and scan sequence.
-- [Security and release checks](SECURITY.md): hooks, releases, dependency updates,
-  and cleanup.
+| Command | Result and services |
+| --- | --- |
+| `make check docs` | File, style, Go, frontend, type, OpenAPI, and strict documentation checks; no app service. |
+| `make test-tooling test-unit test-race` | Repository tests, Go units, and race checks; no external service. |
+| `make setup-tests && make test` | Full test suite. API and browser tests start and stop their own loopback rclone S3 and app services. |
+| `make candidate VERSION=snapshot-local` | Saved production binary and OCI image in `dist/candidate/`; needs Docker Buildx. |
+| `make smoke-candidate security security-verify` | Saved-artifact smoke checks through loopback S3 and security scans; needs Docker and Skopeo. |
+
+Use `python3 scripts/ci-checks.py --base main` to select checks for a change.
+See [test scope and data](tests/README.md) and the
+[full local CI sequence](SECURITY.md#run-checks-locally). Screenshot comparisons
+need the pinned CI container; six screenshot tests are skipped on other systems.
+
+See [Contributing](CONTRIBUTING.md) for issues and pull requests.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for supported releases, private vulnerability
+reports, and release checks.
 
 ## Thanks
 

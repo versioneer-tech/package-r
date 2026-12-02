@@ -39,6 +39,7 @@ so screenshot comparisons use the same browser fonts.
 | [go-vulnerabilities.yaml](.github/workflows/go-vulnerabilities.yaml) | Called by Tests or the daily workflow | Check Go source with govulncheck and save its report. |
 | [tag.yaml](.github/workflows/tag.yaml) | A `vnext.X.Y.Z` or `vnext.X.Y.Z-rc.N` tag is pushed | Verify the tested commit, build and scan a release candidate, then publish the release and documentation. |
 | [security-daily.yaml](.github/workflows/security-daily.yaml) | Daily at 04:23 UTC, or manually | Rescan supported releases and check current Go source. |
+| [tool-updates.yaml](.github/workflows/tool-updates.yaml) | Monday at 04:45 UTC, or manually | Report updates for fixed Go tools, Trivy, and rclone. |
 
 Full Tests runs include:
 
@@ -53,6 +54,10 @@ skip runtime tests, builds, and vulnerability scans. Manual Tests runs select
 all checks. The `required_checks` job fails if a required job fails or is
 unexpectedly skipped. To block merges when checks fail, require this status
 in the repository's branch rules.
+
+For documentation-only changes, `required_checks` accepts only successful
+file and documentation jobs and skipped runtime jobs. A failed, cancelled,
+missing, or unexpectedly successful runtime job fails this selection check.
 
 The [test guide](tests/README.md) covers setup and test scope. Timed load tests
 run separately with `make performance`.
@@ -90,7 +95,7 @@ by its artifact ID and check its contents against the saved checksums and
 image digest.
 
 The standalone binary needs the host libraries listed in
-[README.md](README.md#binary).
+[download guide](docs/how-to-guides/get-started.md#binary).
 
 The runtime image uses Distroless C++ for Debian 13. It includes the C and C++
 libraries for DuckDB and runs as UID 1000 and GID 100, without a shell or
@@ -105,6 +110,10 @@ version. The candidate scan checks the resulting image inventory.
 
 `make security` installs the pinned Trivy release after a checksum check, then
 scans the saved candidate without rebuilding it.
+
+The installer uses fixed archive checksums from
+[scripts/tools.json](scripts/tools.json). The manifest covers Linux and macOS
+on AMD64 and ARM64. Changes to the manifest or installer trigger reinstallation.
 
 | Scan | What is checked |
 | --- | --- |
@@ -130,7 +139,9 @@ policy below does not apply to it.
 
 ### Blocking policy and reports
 
-All three Trivy scans use this policy:
+All three Trivy scans use this policy. The image scan can use an active
+[temporary exception](#temporary-vulnerability-exceptions) for vulnerability
+findings only.
 
 | Finding | Result |
 | --- | --- |
@@ -144,7 +155,8 @@ All three Trivy scans use this policy:
 The reports must identify the required packages: the image OS and its packages,
 the Go standard library and its version, and frontend production dependencies.
 All three scans and all three software bills of materials (SBOMs) must be
-present. The gate does not use vulnerability ignore lists.
+present. The gate does not use vulnerability ignore lists. Exceptions do not
+remove findings from the scan reports.
 
 #### DuckDB native library
 
@@ -158,6 +170,37 @@ using the [upstream version scheme](https://github.com/duckdb/duckdb-go/tree/v2.
 These checks confirm which DuckDB library is bundled. They do not scan its C++
 code or extensions separately.
 
+### Temporary vulnerability exceptions
+
+[scripts/vulnerability-exceptions.json](scripts/vulnerability-exceptions.json)
+uses provider-datalab's compact schema 3. Shared `owner`, `reason`, `mitigation`,
+`tracking`, `accepted_on`, and `expires_on` fields apply to each entry in
+`exceptions`. Each entry specifies an exact immutable `image` reference in
+the form `repository@sha256:<digest>`. A tag alone is not sufficient. The
+list is empty because no image acceptance is authorized. Assessment text
+and dates can remain empty while the list is empty.
+
+Before adding an image, get the repository owner's acceptance and complete
+all shared fields. Use ISO dates. Acceptance starts on `accepted_on` and ends
+at the start of `expires_on`, in UTC. A different repository, tag spelling,
+or digest needs its own matching entry.
+
+An active exception accepts all blocking vulnerability findings in the
+matching image scan until expiry. This includes newly discovered CRITICAL
+findings, with or without a fix, and HIGH findings with a fix. It does not
+accept findings from the standalone Go binary or frontend scan, even when
+the same vulnerability is accepted in the image. govulncheck, secret checks,
+unsupported-OS checks, scanner errors, and required inventory, report, and
+SBOM checks keep their separate gates.
+
+Each scan retains the complete reports, a copy of the exception policy, and
+its checksum. JSON and job summaries list accepted findings, their exact
+image, and expiry. `make security-verify` checks the current policy checksum
+and applies the policy and current UTC date to the retained reports again.
+Any policy change requires another scan. Expired or future acceptances leave
+the findings blocking. An SBOM or a prior successful scan does not extend an
+acceptance.
+
 ### Release gate
 
 A pushed release tag starts this sequence:
@@ -169,16 +212,23 @@ A pushed release tag starts this sequence:
 3. Scan the new candidate and apply the blocking policy.
 4. Download the candidate and scan records by artifact ID. Check the image,
    binary archive, dependency inputs, and report checksums with
-   `make security-verify`.
+   `make security-verify`. Recheck the exception policy checksum and apply
+   the current policy and UTC date.
 5. Copy the checked OCI archive to the registry without rebuilding it, and
    preserve its image manifest digest.
 6. Create the GitHub release with the binary archive, security manifest,
    three SBOMs, an archive of the scan records, and notes from `CHANGELOG.md`.
 7. Build and publish versioned documentation.
 
-The image receives the release tag and an additional `-amd64` tag. Stable
-releases also update the `latest` image and documentation aliases. RC releases
-are marked as prereleases and do not update those aliases.
+The image receives the release tag and an additional `-amd64` tag. One workflow
+publication group queues releases without cancelling a running publication.
+Before moving `latest`, the release job compares numeric versions in published
+GitHub releases, documentation, and the current image label. An older stable
+release keeps its versioned routes but cannot move any stable alias backward.
+RC releases are marked as prereleases and do not update those aliases.
+The documentation job checks current releases and documentation again, so a
+retry cannot reuse an old alias decision. Missing or invalid version data fails
+the check.
 
 Release notes start with the matching `## vnext.X.Y.Z` CHANGELOG section,
 followed by GitHub's generated notes and comparison link. RC tags use an exact
@@ -190,6 +240,10 @@ and GitHub releases. The documentation job can write to `gh-pages`.
 
 Publication has several steps. If a later step fails, the image can already
 be in the registry while the GitHub release or documentation is still missing.
+Retry a failed documentation job from the same run. A release-job retry can
+stop if its GitHub release already exists; inspect the saved candidate, manifest,
+and published assets before recovery. Do not replace checked artifacts with a
+new build. Complete recovery across all publication steps is not automated.
 
 ### Sign commits
 
@@ -268,7 +322,8 @@ When a release has a security manifest, the scan uses its immutable image
 digest and source commit and checks the binary and dependency input hashes.
 Without a security manifest, it scans the release image tag, published binary,
 and tagged dependency manifests. The reports record the source commit and
-image identity. A missing release artifact fails the scan.
+image identity. Tag-based scans cannot use image exceptions. A missing
+release artifact fails the scan.
 
 The daily job does not rebuild, remove, or replace a release. A blocking
 finding fails the workflow.
@@ -279,7 +334,9 @@ Trivy writes JSON reports and CycloneDX JSON SBOMs to `build/security/`.
 An SBOM lists detected packages and their versions. Scan reports list known
 vulnerabilities at all severities. `scan-summary.json` records the result,
 scanner and vulnerability database versions, unfixed HIGH counts and IDs,
-and report checksums.
+accepted findings and expiry dates, the exception policy checksum, and report
+checksums. `summary.md` lists accepted findings and expiry in the job summary.
+The saved policy is included in the scan record archive.
 govulncheck writes `build/security/govulncheck.txt`.
 
 | Record | Where it is retained |
@@ -316,16 +373,24 @@ make hooks
 ```
 
 Commit hooks run the applicable Go and frontend linters, file validation,
-markdownlint, Hadolint, and Gitleaks. Gitleaks checks staged content with
+repository style checks, markdownlint, Hadolint, and Gitleaks. Gitleaks checks staged content with
 redacted output; CI checks repository files. Neither scans full Git history.
 Hooks do not run tests or build the application.
+
+Style checks validate README sections and links, MkDocs settings, uv groups,
+the locked Read the Docs export, and immutable hook and Action references.
+They reject owned documentation links that use the old GitHub Pages domain.
+After a documentation dependency change, run `make docs-export` and review
+`docs/requirements.txt`. API and scientific test tools use the root `test`
+group; they do not have a separate requirements file.
 
 Frontend lint caches results for unchanged files in
 `frontend/node_modules/.tmp/eslintcache`. Delete that file to force a full
 lint run. Type checking still checks the project on each run.
 
-Commit messages use Conventional Commits, such as `fix: handle empty catalogs`.
-The push hook checks branch names. CI checks the PR title.
+CI checks PR titles against the Conventional Commit format, such as
+`fix: handle empty catalogs`. File hooks do not check commit messages or branch
+names.
 
 ### Run checks locally
 
@@ -391,3 +456,8 @@ and local databases. `pnpm run clean` in `frontend` uses `make clean-frontend`.
 base-image digest updates in one PR. When enabled in the repository settings,
 security updates open PRs as fixes become available. Publish a new release to
 deliver dependency fixes.
+
+The weekly fixed-tool report covers versions in `tools.mk`, `scripts/tools.json`,
+and the rclone installer. It reports available updates without changing files. Run
+`python3 scripts/check_tool_updates.py` for the same report locally. Review
+installer changes and checksums before updating them.

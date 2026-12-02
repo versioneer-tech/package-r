@@ -14,6 +14,40 @@ ROOT = Path(__file__).resolve().parents[2]
 COMMIT = "a" * 40
 
 
+class RequiredChecksTests(unittest.TestCase):
+    def test_only_the_selected_job_states_pass(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/pr.yaml").read_text())
+        gate = workflow["jobs"]["required_checks"]
+        script = gate["steps"][0]["run"]
+        runtime = {"lint_backend", "lint_frontend", "build", "security", "tests", "go_vulnerabilities"}
+        for docs_only in ("true", "false"):
+            results = {
+                job: {"result": "skipped" if docs_only == "true" and job in runtime else "success"}
+                for job in gate["needs"]
+            }
+            results["changes"]["outputs"] = {"docs_only": docs_only}
+            cases = [("selected states", results, True)]
+            for job in results:
+                for state in ("success", "skipped", "failure", "cancelled", None):
+                    if state == results[job]["result"]:
+                        continue
+                    changed = json.loads(json.dumps(results))
+                    changed[job]["result"] = state
+                    cases.append((f"{job}={state}", changed, False))
+            for selection in (None, "", "unexpected"):
+                changed = json.loads(json.dumps(results))
+                changed["changes"]["outputs"] = {"docs_only": selection}
+                cases.append((f"selection={selection}", changed, False))
+            for name, value, allowed in cases:
+                with self.subTest(docs_only=docs_only, case=name):
+                    result = subprocess.run(
+                        ["bash", "-c", script],
+                        env={"PATH": os.defpath, "CHECK_RESULTS": json.dumps(value)},
+                        capture_output=True, text=True, check=False,
+                    )
+                    self.assertEqual(result.returncode == 0, allowed, result.stderr)
+
+
 @unittest.skipUnless(shutil.which("jq"), "jq is required for the release gate")
 class ReleaseWorkflowTests(unittest.TestCase):
     def test_release_requires_full_tests_on_the_same_main_commit(self):
@@ -37,14 +71,14 @@ class ReleaseWorkflowTests(unittest.TestCase):
             for name, body in {
                 "git": f"printf '%s\\n' {COMMIT}",
                 "curl": 'for url do :; done\ncase "$url" in\n'
-                        '  */jobs?*) cat "$HOME/jobs.json" ;;\n'
-                        '  *) cat "$HOME/runs.json" ;;\nesac',
+                        '  */jobs?*) cat "$TEST_RELEASE_DIR/jobs.json" ;;\n'
+                        '  *) cat "$TEST_RELEASE_DIR/runs.json" ;;\nesac',
             }.items():
                 executable = root / name
                 executable.write_text("#!/bin/sh\n" + body + "\n")
                 executable.chmod(0o755)
             environment = {
-                "HOME": str(root), "PATH": str(root) + os.pathsep + os.defpath,
+                "TEST_RELEASE_DIR": str(root), "PATH": str(root) + os.pathsep + os.defpath,
                 "GH_TOKEN": "test-token", "GITHUB_API_URL": "https://api.invalid",
                 "GITHUB_REPOSITORY": "test/project",
             }

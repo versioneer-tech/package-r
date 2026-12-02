@@ -267,12 +267,26 @@ jobs:
     permissions: {}
     steps:
       - name: Reject missing or failed checks
-        if: >-
-          needs.changes.result != 'success' ||
-          needs.lint_files.result != 'success' ||
-          needs.docs.result != 'success' ||
-          (needs.changes.outputs.docs_only != 'true' &&
-          (needs.lint_backend.result != 'success' || needs.lint_frontend.result != 'success' ||
-          needs.build.result != 'success' || needs.security.result != 'success' ||
-          needs.tests.result != 'success' || needs.go_vulnerabilities.result != 'success'))
-        run: exit 1
+        env:
+          CHECK_RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          results = json.loads(os.environ["CHECK_RESULTS"])
+          always = {"changes", "lint_files", "docs"}
+          runtime = {"lint_backend", "lint_frontend", "build", "security", "tests", "go_vulnerabilities"}
+          selection = results.get("changes", {}).get("outputs", {}).get("docs_only")
+          if selection not in {"true", "false"} or set(results) != always | runtime:
+              sys.exit("Missing or invalid check selection or job set")
+          failed = []
+          for name in sorted(always | runtime):
+              expected = "skipped" if selection == "true" and name in runtime else "success"
+              actual = results[name].get("result")
+              if actual != expected:
+                  failed.append(f"{name}: expected {expected}, got {actual}")
+          if failed:
+              sys.exit("\n".join(failed))
+          PY

@@ -37,10 +37,9 @@ $(govulncheck):
 # Composite Target
 # ---------------------
 
-TRIVY_VERSION := 0.76.2
-trivy := $(TOOLS_BIN)/trivy-$(TRIVY_VERSION)
-$(trivy):
-	$Q uv run --locked --group tooling python scripts/install_trivy.py $(TRIVY_VERSION) $@
+trivy := $(TOOLS_BIN)/trivy
+$(trivy): scripts/tools.json scripts/install_trivy.py
+	$Q uv run --locked --only-group tools python scripts/install_trivy.py $@
 
 .PHONY: tools
 tools: $(goimports) $(golangci-lint) $(govulncheck)

@@ -1,10 +1,10 @@
 minimum_pre_commit_version: "4.7.0"
-default_install_hook_types: [pre-commit, commit-msg, pre-push]
+default_install_hook_types: [pre-commit]
 default_stages: [pre-commit, manual]
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # v6.0.0
     hooks:
       - id: check-added-large-files
         args: [--enforce-all, --maxkb=1024]
@@ -27,7 +27,7 @@ repos:
         exclude: ^tests/data/
 
   - repo: https://github.com/gitleaks/gitleaks
-    rev: v8.30.1
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e # v8.30.1
     hooks:
       - id: gitleaks
         entry: python3 scripts/check_secrets.py
@@ -37,26 +37,23 @@ repos:
         exclude_types: [symlink]
 
   - repo: https://github.com/igorshubovych/markdownlint-cli
-    rev: v0.50.0
+    rev: cbcdc463be5464e25e3e955a511599a67b9b987f # v0.50.0
     hooks:
       - id: markdownlint
         exclude: ^tests/data/
 
   - repo: https://github.com/AleksaC/hadolint-py
-    rev: v2.15.1
+    rev: 6e7504451511eaeb62a3e7f14d63b0296cbf86eb # v2.15.1
     hooks:
       - id: hadolint
 
-  - repo: https://github.com/commitizen-tools/commitizen
-    rev: v4.19.4
-    hooks:
-      - id: commitizen
-        stages: [commit-msg]
-      - id: commitizen-branch
-        stages: [pre-push]
-
   - repo: local
     hooks:
+      - id: repository-style
+        name: Repository style and documentation inputs
+        entry: uv run --locked --only-group tools python scripts/check_style.py
+        language: system
+        pass_filenames: false
       - id: lint-backend
         name: Go lint and formatting
         entry: make lint-backend

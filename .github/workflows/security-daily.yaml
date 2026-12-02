@@ -40,7 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           matrix="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" |
-            uv run --locked --group tooling python scripts/security.py releases --tags "$RELEASE_TAGS")"
+            uv run --locked --only-group tools python scripts/security.py releases --tags "$RELEASE_TAGS")"
           printf 'matrix=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
           printf 'count=%s\n' "$(jq '.include | length' <<< "$matrix")" >> "$GITHUB_OUTPUT"
 
@@ -77,7 +77,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ matrix.tag }}
         run: |
-          uv run --locked --group tooling python scripts/security.py release-ref \
+          uv run --locked --only-group tools python scripts/security.py release-ref \
             --tag "$RELEASE_TAG" --manifest build/release-metadata/security-manifest.json >> "$GITHUB_OUTPUT"
       - name: Get release dependency manifests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -108,6 +108,12 @@ jobs:
           RELEASE_IMAGE: ${{ steps.release.outputs.image }}
           DOCKER_CONFIG: ${{ runner.temp }}/release-registry-auth
         run: make security-rescan RELEASE_IMAGE="$RELEASE_IMAGE"
+      - name: Show security summary
+        if: always()
+        run: |
+          if test -f build/security/summary.md; then
+            cat build/security/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Retain daily reports and SBOMs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

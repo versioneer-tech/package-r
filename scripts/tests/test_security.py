@@ -1,9 +1,11 @@
 import io
 import json
+import shutil
 import sys
 import tarfile
 import tempfile
 import unittest
+from datetime import UTC, date, datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -57,6 +59,11 @@ class SecurityGateTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix="test-security-")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
+        self.policy_path = self.root / "vulnerability-exceptions.json"
+        shutil.copyfile(security.VULNERABILITY_EXCEPTIONS, self.policy_path)
+        self.policy_patch = patch.object(security, "VULNERABILITY_EXCEPTIONS", self.policy_path)
+        self.policy_patch.start()
+        self.addCleanup(self.policy_patch.stop)
         self.source = self.root / "source"
         self.candidate = self.root / "candidate"
         self.reports = self.root / "reports"
@@ -80,6 +87,8 @@ class SecurityGateTests(unittest.TestCase):
                 member.size = len(content)
                 archive.addfile(member, io.BytesIO(content))
         security.prepare(self.source, self.candidate, "vnext.1.2.3", "a" * 40)
+        manifest = json.loads((self.candidate / "security-manifest.json").read_text())
+        self.reference = manifest["image"] + "@" + manifest["image_digest"]
         self.image = {
             "Metadata": {"OS": {"Family": "debian", "Name": "12"}},
             "Results": [
@@ -101,9 +110,12 @@ class SecurityGateTests(unittest.TestCase):
         for name, report in (("image", self.image), ("go", self.go), ("frontend", self.frontend)):
             security.write_json(self.reports / f"{name}.json", report)
             security.write_json(self.reports / f"{name}.cdx.json", self.sbom())
+        shutil.copyfile(self.policy_path, self.reports / self.policy_path.name)
         self.summary = {
             "passed": True,
             "candidate_manifest_sha256": security.sha256(self.candidate / "security-manifest.json"),
+            "image": self.reference,
+            "vulnerability_exceptions_sha256": security.sha256(self.policy_path),
             "reports": {path.name: security.sha256(path) for path in self.reports.iterdir()},
         }
         security.write_json(self.reports / "scan-summary.json", self.summary)
@@ -112,6 +124,185 @@ class SecurityGateTests(unittest.TestCase):
         return {"bomFormat": "CycloneDX", "components": [
             {"name": package["Name"], "version": package["Version"]} for package in self.duckdb_packages
         ]}
+
+    def accept_image(self, reference=None):
+        policy = {
+            "schema": 3, "owner": "Test maintainer", "reason": "Test image acceptance",
+            "mitigation": "Test network restrictions", "tracking": "https://example.com/test-review",
+            "accepted_on": "2026-12-02", "expires_on": "2026-12-09",
+            "exceptions": [{"image": reference or self.reference}],
+        }
+        security.write_json(self.policy_path, policy)
+        return policy
+
+    def scan_candidate(self, failed_command=None):
+        def trivy(arguments, check, **options):
+            if arguments[1] == failed_command:
+                raise security.subprocess.CalledProcessError(2, arguments)
+            if arguments[1] == "version":
+                return security.subprocess.CompletedProcess(arguments, 0, stdout='{"Version":"test"}')
+            output = Path(arguments[arguments.index("--output") + 1])
+            if arguments[1] == "convert":
+                security.write_json(output, self.sbom())
+            else:
+                report = {"image": self.image, "rootfs": self.go, "fs": self.frontend}[arguments[1]]
+                security.write_json(output, report)
+
+        with patch.object(security.subprocess, "run", side_effect=trivy), patch.object(security, "datetime") as clock:
+            clock.now.return_value = datetime(2026, 12, 3, tzinfo=UTC)
+            return security.scan(
+                ["--input", str(self.candidate / "image.tar")], self.candidate / "inputs", self.reports,
+                "test-trivy", self.candidate / "inputs/go", security.sha256(self.candidate / "security-manifest.json"),
+                self.reference,
+            )
+
+    def test_empty_policy_grants_no_acceptance(self):
+        security.write_json(self.policy_path, {
+            "schema": 3, "owner": "Test maintainer", "reason": "", "mitigation": "", "tracking": "",
+            "accepted_on": "", "expires_on": "", "exceptions": [],
+        })
+        self.assertEqual(security.load_vulnerability_exceptions(), {})
+
+    def test_invalid_exception_policies_are_rejected(self):
+        policy = self.accept_image()
+        for changes in (
+            {"schema": 2}, {"exceptions": {}}, {"owner": ""}, {"reason": ""}, {"mitigation": ""},
+            {"tracking": ""}, {"accepted_on": ""}, {"expires_on": "2026-12-02"},
+            {"expires_on": "2026-12-01"}, {"expires_on": "2026-99-99"},
+            {"exceptions": [{"image": "test-image:latest"}]},
+            {"exceptions": [{"image": "test-image@sha256:abc"}]},
+            {"exceptions": [None]}, {"exceptions": policy["exceptions"] * 2},
+        ):
+            with self.subTest(changes=changes):
+                security.write_json(self.policy_path, {**policy, **changes})
+                with self.assertRaises(ValueError):
+                    security.load_vulnerability_exceptions()
+
+    def test_active_image_exception_accepts_new_blocking_findings_and_retains_reports(self):
+        self.accept_image()
+        findings = [
+            {"VulnerabilityID": "TEST-NEW-CRITICAL", "Severity": "CRITICAL", "PkgName": "test-os", "InstalledVersion": "1"},
+            {"VulnerabilityID": "TEST-HIGH", "Severity": "HIGH", "FixedVersion": "2"},
+        ]
+        self.image["Results"][1]["Vulnerabilities"] = findings
+        self.assertEqual(self.scan_candidate(), 0)
+        summary = json.loads((self.reports / "scan-summary.json").read_text())
+        assessment = summary["scopes"]["image"]
+        self.assertEqual(assessment["blocking"], 0)
+        self.assertEqual([item["VulnerabilityID"] for item in assessment["accepted"]],
+                         [item["VulnerabilityID"] for item in findings])
+        for item in assessment["accepted"]:
+            self.assertEqual(item["exception"]["expires_on"], "2026-12-09")
+            self.assertEqual(item["exception"]["image"], self.reference)
+        self.assertEqual(json.loads((self.reports / "image.json").read_text()), self.image)
+        text = (self.reports / "summary.md").read_text()
+        self.assertIn("TEST-NEW-CRITICAL", text)
+        self.assertIn("2026-12-09 (UTC)", text)
+        security.verify(self.candidate, self.reports, date(2026, 12, 3))
+
+    def test_exception_requires_the_exact_image_reference(self):
+        self.image["Results"][1]["Vulnerabilities"] = [{"VulnerabilityID": "TEST-1", "Severity": "CRITICAL"}]
+        for reference in (security.REPOSITORY + "@sha256:" + "b" * 64,
+                          "registry.example.com/test-other@" + self.reference.split("@")[1]):
+            with self.subTest(reference=reference):
+                self.accept_image(reference)
+                self.assertEqual(self.scan_candidate(), 1)
+                summary = json.loads((self.reports / "scan-summary.json").read_text())
+                self.assertEqual(summary["scopes"]["image"]["accepted"], [])
+
+    def test_image_exception_cannot_accept_binary_or_frontend_findings(self):
+        self.accept_image()
+        for scope, report in (("go", self.go), ("frontend", self.frontend)):
+            with self.subTest(scope=scope):
+                report["Results"][0]["Vulnerabilities"] = [{"VulnerabilityID": "TEST-1", "Severity": "CRITICAL"}]
+                self.assertEqual(self.scan_candidate(), 1)
+                summary = json.loads((self.reports / "scan-summary.json").read_text())
+                self.assertEqual(summary["scopes"][scope]["blocking"], 1)
+                self.assertEqual(summary["scopes"][scope]["accepted"], [])
+                summary["passed"] = True
+                security.write_json(self.reports / "scan-summary.json", summary)
+                with self.assertRaisesRegex(ValueError, "blocking findings"):
+                    security.verify(self.candidate, self.reports, date(2026, 12, 3))
+                report["Results"][0].pop("Vulnerabilities")
+
+    def test_publication_rechecks_acceptance_dates(self):
+        self.accept_image()
+        self.image["Results"][1]["Vulnerabilities"] = [{"VulnerabilityID": "TEST-1", "Severity": "CRITICAL"}]
+        self.assertEqual(self.scan_candidate(), 0)
+        security.verify(self.candidate, self.reports, date(2026, 12, 2))
+        security.verify(self.candidate, self.reports, date(2026, 12, 8))
+        for today in (date(2026, 12, 1), date(2026, 12, 9), date(2026, 12, 10)):
+            with self.subTest(today=today), self.assertRaisesRegex(ValueError, "blocking findings or expired"):
+                security.verify(self.candidate, self.reports, today)
+
+    def test_expired_and_future_acceptances_do_not_pass_scanning(self):
+        policy = self.accept_image()
+        self.image["Results"][1]["Vulnerabilities"] = [{"VulnerabilityID": "TEST-1", "Severity": "CRITICAL"}]
+        for start, end, expired in (("2026-12-01", "2026-12-03", True), ("2026-12-04", "2026-12-09", False)):
+            with self.subTest(start=start, end=end):
+                security.write_json(self.policy_path, {**policy, "accepted_on": start, "expires_on": end})
+                self.assertEqual(self.scan_candidate(), 1)
+                summary = json.loads((self.reports / "scan-summary.json").read_text())
+                self.assertEqual(summary["scopes"]["image"]["blocking"], 1)
+                self.assertEqual(bool(summary["scopes"]["image"]["expired_exceptions"]), expired)
+
+    def test_tag_based_scans_cannot_use_digest_exceptions(self):
+        self.accept_image()
+        self.image["Results"][1]["Vulnerabilities"] = [{"VulnerabilityID": "TEST-1", "Severity": "CRITICAL"}]
+        assessment = security.assess("image", self.image, self.source / "frontend/package.json")
+        current = security.apply_vulnerability_exceptions(
+            assessment, None, security.load_vulnerability_exceptions(), date(2026, 12, 3))
+        self.assertEqual(current["blocking"], 1)
+        self.assertEqual(current["accepted"], [])
+
+    def test_policy_changes_require_another_scan(self):
+        policy = self.accept_image()
+        self.assertEqual(self.scan_candidate(), 0)
+        policy["reason"] = "Changed review"
+        security.write_json(self.policy_path, policy)
+        with self.assertRaisesRegex(ValueError, "policy changed; rescan"):
+            security.verify(self.candidate, self.reports, date(2026, 12, 3))
+        self.assertEqual(self.scan_candidate(), 0)
+        security.verify(self.candidate, self.reports, date(2026, 12, 3))
+
+    def test_saved_policy_cannot_be_removed_or_changed(self):
+        self.assertEqual(self.scan_candidate(), 0)
+        saved = self.reports / self.policy_path.name
+        saved.write_text("{}")
+        with self.assertRaisesRegex(ValueError, "Security report changed"):
+            security.verify(self.candidate, self.reports)
+        saved.unlink()
+        with self.assertRaises(OSError):
+            security.verify(self.candidate, self.reports)
+
+    def test_invalid_policy_fails_the_scan_and_retains_all_reports(self):
+        policy = self.accept_image()
+        security.write_json(self.policy_path, {**policy, "reason": ""})
+        self.assertEqual(self.scan_candidate(), 1)
+        summary = json.loads((self.reports / "scan-summary.json").read_text())
+        self.assertTrue(any("vulnerability exception policy" in error for error in summary["errors"]))
+        for scope in security.SCOPES:
+            self.assertTrue((self.reports / f"{scope}.json").is_file())
+            self.assertTrue((self.reports / f"{scope}.cdx.json").is_file())
+
+    def test_exception_does_not_bypass_scanner_or_inventory_errors(self):
+        self.accept_image()
+        for command in ("image", "convert", "version"):
+            with self.subTest(command=command):
+                self.assertEqual(self.scan_candidate(failed_command=command), 1)
+                summary = json.loads((self.reports / "scan-summary.json").read_text())
+                summary["passed"] = True
+                security.write_json(self.reports / "scan-summary.json", summary)
+                with self.assertRaisesRegex(ValueError, "no matching successful scan"):
+                    security.verify(self.candidate, self.reports, date(2026, 12, 3))
+        self.image["Metadata"]["OS"]["EOSL"] = True
+        self.assertEqual(self.scan_candidate(), 1)
+        self.image["Metadata"]["OS"].pop("EOSL")
+        self.image["Results"][1]["Packages"] = []
+        self.assertEqual(self.scan_candidate(), 1)
+        self.image["Results"][1]["Packages"] = [{"Name": "test-os"}]
+        self.duckdb_packages[-1]["Version"] = ""
+        self.assertEqual(self.scan_candidate(), 1)
 
     def test_pnpm_application_document_is_selected_without_changing_source(self):
         original = (self.source / "frontend/pnpm-lock.yaml").read_bytes()

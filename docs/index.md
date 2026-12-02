@@ -25,6 +25,7 @@ permissions further limit what each user can do. See
 
 ## Choose a guide
 
+- **Installation:** [Download and run](how-to-guides/get-started.md)
 - **New users:** [Work with objects](how-to-guides/work-with-objects.md)
 - **Data publishers:**
   [Package, share, and preview data](how-to-guides/share-and-preview-data.md)

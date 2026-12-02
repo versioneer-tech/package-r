@@ -8,6 +8,11 @@ on:
       - 'vnext.[0-9]+.[0-9]+.[0-9]+'
       - 'vnext.[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+'
 
+concurrency:
+  group: package-r-publication
+  cancel-in-progress: false
+  queue: max
+
 jobs:
   verify_release_commit:
     runs-on: ubuntu-24.04
@@ -94,6 +99,8 @@ jobs:
     permissions:
       contents: write
       packages: write
+    outputs:
+      promote_latest: ${{ steps.aliases.outputs.promote_latest }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -121,6 +128,26 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends skopeo
+
+      - name: Check stable alias order
+        id: aliases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            | jq 'add' > build/published-releases.json
+          git fetch origin gh-pages --depth=1
+          git show FETCH_HEAD:versions.json > build/published-docs.json
+          printf '{"auths":{}}\n' > build/public-registry.json
+          image_version="$(skopeo inspect --authfile build/public-registry.json \
+            --format '{{ index .Labels "org.opencontainers.image.version" }}' \
+            docker://ghcr.io/versioneer-tech/package-r:latest)"
+          python3 scripts/release_alias.py --tag "$RELEASE_VERSION" \
+            --releases build/published-releases.json --docs build/published-docs.json \
+            --image-version "$image_version" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
@@ -157,15 +184,18 @@ jobs:
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PROMOTE_LATEST: ${{ steps.aliases.outputs.promote_latest }}
         shell: bash
         run: |
           set -euo pipefail
           options=(--verify-tag --title "${GITHUB_REF_NAME}" --generate-notes
             --notes-file dist/release-notes.md)
           if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
-            options+=(--prerelease)
-          else
+            options+=(--prerelease --latest=false)
+          elif [[ "$PROMOTE_LATEST" == true ]]; then
             options+=(--latest)
+          else
+            options+=(--latest=false)
           fi
           gh release create \
             "${GITHUB_REF_NAME}" \
@@ -178,7 +208,7 @@ jobs:
             "${options[@]}"
 
       - name: Publish latest image alias
-        if: ${{ !contains(github.ref_name, '-') }}
+        if: steps.aliases.outputs.promote_latest == 'true'
         env:
           DOCKER_CONFIG: ${{ runner.temp }}/release-registry-auth
         run: |
@@ -221,11 +251,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git fetch origin gh-pages --depth=1 || true
+          git fetch origin gh-pages --depth=1
           tag="${GITHUB_REF_NAME}"
-          if [[ "${tag}" =~ ^vnext\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            uv run --locked mike deploy --branch gh-pages "${tag}" latest --update-alias --push
-            uv run --locked mike set-default --branch gh-pages latest --push
+          mkdir -p build
+          git show FETCH_HEAD:versions.json > build/published-docs.json
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            | jq 'add' > build/published-releases.json
+          promotion="$(python3 scripts/release_alias.py --tag "$tag" \
+            --releases build/published-releases.json --docs build/published-docs.json \
+            --image-version "$tag")"
+          if [[ "$promotion" == promote_latest=true ]]; then
+            uv run --locked --only-group docs mike deploy --branch gh-pages "${tag}" latest --update-alias --push
+            uv run --locked --only-group docs mike set-default --branch gh-pages latest --push
           else
-            uv run --locked mike deploy --branch gh-pages "${tag}" --push
+            uv run --locked --only-group docs mike deploy --branch gh-pages "${tag}" --push
           fi
