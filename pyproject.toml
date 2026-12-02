@@ -12,7 +12,7 @@ docs = [
   "openapi-spec-validator==0.9.0",
 ]
 
-tools = ["pre-commit==4.7.0", "pyyaml==6.0.3"]
+tools = ["pre-commit==4.7.0", "pyyaml==6.0.4"]
 test = [
   "geopandas",
   "numpy",
