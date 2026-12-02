@@ -205,7 +205,9 @@ acceptance.
 
 A pushed release tag starts this sequence:
 
-1. Verify that the exact tagged commit passed a full Tests run on `main`,
+1. Check that GitHub reports the default branch as protected. Stop if the
+   check fails or the protection status is unavailable.
+   Verify that the exact tagged commit passed a full Tests run on `main`,
    through a push or manual run. A successful PR run alone is not sufficient.
    For a documentation-only commit, run Tests manually on `main` first.
 2. Build a new candidate with the release version and pass its smoke check.

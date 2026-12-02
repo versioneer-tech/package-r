@@ -56,7 +56,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
             step["run"] for step in workflow["jobs"]["verify_release_commit"]["steps"]
             if "run" in step
         )
-        cases = (
+        ci_cases = (
             ("full push", {}, "success", True),
             ("full manual run", {"event": "workflow_dispatch"}, "success", True),
             ("failed tests", {}, "failure", False),
@@ -66,13 +66,27 @@ class ReleaseWorkflowTests(unittest.TestCase):
             ("other branch", {"head_branch": "feature"}, "success", False),
             ("PR run", {"event": "pull_request"}, "success", False),
         )
+        cases = [(*case, '{"protected": true}') for case in ci_cases]
+        cases.extend(
+            (name, {}, "success", False, response)
+            for name, response in (
+                ("unprotected default branch", '{"protected": false}'),
+                ("missing protection status", '{}'),
+                ("invalid protection status", '{"protected": "true"}'),
+                ("invalid branch response", 'invalid JSON'),
+                ("branch API failure", None),
+            )
+        )
         with tempfile.TemporaryDirectory(prefix="test-release-gate-") as directory:
             root = Path(directory)
             for name, body in {
                 "git": f"printf '%s\\n' {COMMIT}",
                 "curl": 'for url do :; done\ncase "$url" in\n'
+                        '  */repos/test/project) cat "$TEST_RELEASE_DIR/repository.json" ;;\n'
+                        '  */branches/release%2Fmain) cat "$TEST_RELEASE_DIR/branch.json" ;;\n'
                         '  */jobs?*) cat "$TEST_RELEASE_DIR/jobs.json" ;;\n'
-                        '  *) cat "$TEST_RELEASE_DIR/runs.json" ;;\nesac',
+                        '  */actions/workflows/pr.yaml/runs) cat "$TEST_RELEASE_DIR/runs.json" ;;\n'
+                        '  *) exit 22 ;;\nesac',
             }.items():
                 executable = root / name
                 executable.write_text("#!/bin/sh\n" + body + "\n")
@@ -82,8 +96,14 @@ class ReleaseWorkflowTests(unittest.TestCase):
                 "GH_TOKEN": "test-token", "GITHUB_API_URL": "https://api.invalid",
                 "GITHUB_REPOSITORY": "test/project",
             }
-            for name, changes, test_result, allowed in cases:
+            (root / "repository.json").write_text(json.dumps({"default_branch": "release/main"}))
+            for name, changes, test_result, allowed, branch_response in cases:
                 with self.subTest(case=name):
+                    branch_file = root / "branch.json"
+                    if branch_response is None:
+                        branch_file.unlink(missing_ok=True)
+                    else:
+                        branch_file.write_text(branch_response)
                     run = {
                         "id": 1, "head_sha": COMMIT, "head_branch": "main",
                         "conclusion": "success", "event": "push", **changes,

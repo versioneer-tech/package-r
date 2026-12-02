@@ -30,6 +30,25 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          default_branch="$(
+            curl --fail --silent --show-error --location \
+              --header "Accept: application/vnd.github+json" \
+              --header "Authorization: Bearer ${GH_TOKEN}" \
+              --header "X-GitHub-Api-Version: 2022-11-28" \
+              "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}" |
+              jq -er '.default_branch | select(type == "string" and length > 0) | @uri'
+          )"
+          branch="$(
+            curl --fail --silent --show-error --location \
+              --header "Accept: application/vnd.github+json" \
+              --header "Authorization: Bearer ${GH_TOKEN}" \
+              --header "X-GitHub-Api-Version: 2022-11-28" \
+              "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/branches/${default_branch}"
+          )"
+          if ! jq -e '.protected == true' <<<"${branch}" >/dev/null; then
+            printf 'The default branch must be protected before publication.\n' >&2
+            exit 1
+          fi
           release_commit="$(git rev-parse HEAD)"
           workflow_runs="$(
             curl --fail --silent --show-error --location --get \
