@@ -54,6 +54,39 @@ class RequiredChecksTests(unittest.TestCase):
 
 
 class ReleaseWorkflowTests(unittest.TestCase):
+    def test_only_complete_publication_passes(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/tag.yaml").read_text())
+        gate = workflow["jobs"]["required_publication"]
+        cases = (
+            ("reused CI", "false", "skipped", {}, True),
+            ("full CI", "true", "success", {}, True),
+            ("missing selection", None, "skipped", {}, False),
+            ("skipped full CI", "true", "skipped", {}, False),
+            ("failed full CI", "true", "failure", {}, False),
+            ("skipped scan", "false", "skipped", {"security": "skipped"}, False),
+            ("cancelled scan", "false", "skipped", {"security": "cancelled"}, False),
+            ("missing scan", "false", "skipped", {"security": None}, False),
+            ("failed publication", "false", "skipped", {"release": "failure"}, False),
+            ("skipped publication", "false", "skipped", {"release": "skipped"}, False),
+            ("skipped docs", "false", "skipped", {"docs": "skipped"}, False),
+        )
+        for name, selection, full_tests, changes, allowed in cases:
+            with self.subTest(case=name):
+                results = {job: {"result": "success"} for job in gate["needs"]}
+                results["select_release_checks"]["outputs"] = {"run_full_ci": selection}
+                results["full_tests"]["result"] = full_tests
+                for job, state in changes.items():
+                    if state is None:
+                        results.pop(job)
+                    else:
+                        results[job]["result"] = state
+                result = subprocess.run(
+                    ["bash", "-c", gate["steps"][0]["run"]],
+                    env={"PATH": os.defpath, "CHECK_RESULTS": json.dumps(results)},
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(result.returncode == 0, allowed, result.stderr)
+
     def test_reuse_or_run_full_tests_for_the_exact_commit(self):
         cases = (
             ("full push", {}, "success", False),

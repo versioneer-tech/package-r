@@ -84,6 +84,7 @@ jobs:
 
   security:
     needs: candidate
+    if: ${{ !cancelled() && needs.candidate.result == 'success' }}
     permissions:
       contents: read
     uses: ./.github/workflows/security-check.yaml
@@ -93,7 +94,10 @@ jobs:
   release:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    needs: [candidate, security]
+    needs: [verify_release_commit, candidate, security]
+    if: >-
+      !cancelled() && needs.verify_release_commit.result == 'success' &&
+      needs.candidate.result == 'success' && needs.security.result == 'success'
     permissions:
       contents: write
       packages: write
@@ -221,6 +225,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: release
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
     permissions:
       contents: write
     steps:
@@ -264,3 +269,34 @@ jobs:
           else
             uv run --locked --only-group docs mike deploy --branch gh-pages "${tag}" --push
           fi
+
+  required_publication:
+    needs: [select_release_checks, full_tests, verify_release_commit, candidate, security, release, docs]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require complete publication
+        env:
+          CHECK_RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          results = json.loads(os.environ["CHECK_RESULTS"])
+          required = {"select_release_checks", "verify_release_commit", "candidate", "security", "release", "docs"}
+          selection = results.get("select_release_checks", {}).get("outputs", {}).get("run_full_ci")
+          if selection not in {"true", "false"} or set(results) != required | {"full_tests"}:
+              sys.exit("Missing or invalid release selection or job set")
+          failed = []
+          for name in sorted(required | {"full_tests"}):
+              expected = "skipped" if name == "full_tests" and selection == "false" else "success"
+              actual = results[name].get("result")
+              if actual != expected:
+                  failed.append(f"{name}: expected {expected}, got {actual}")
+          if failed:
+              sys.exit("\n".join(failed))
+          PY

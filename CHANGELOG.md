@@ -15,6 +15,10 @@ now-deprecated File Browser project is no longer maintained.
 Existing capabilities, including package sharing and dynamic STAC APIs, remain.
 See the [documentation](docs/index.md) for details.
 
+## vnext.1.2.3 - 2026-12-03
+
+- dependency and security upgrades
+
 ## vnext.1.2.2 - 2026-12-02
 
 - dependency and security upgrades

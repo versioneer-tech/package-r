@@ -146,6 +146,9 @@ A pushed release tag starts this sequence:
    publish the binary, manifest, three SBOMs, scan records, and release notes.
 5. Publish versioned documentation after the artifacts.
 
+`required_publication` rejects failed, cancelled, missing, or unexpectedly
+skipped jobs. Only the optional full Tests cycle can be skipped when CI is reused.
+
 Publication is queued without cancelling an active release. Before moving
 `latest`, jobs compare numeric versions in GitHub releases, documentation,
 and the current image label. Older stable releases and RCs cannot move stable
@@ -302,7 +305,7 @@ databases. Frontend `pnpm run clean` calls `make clean-frontend`.
 ### Dependency updates
 
 [Dependabot](.github/dependabot.yml) checks image updates daily and language,
-Action, hook, and Python dependencies weekly. Routine minor/patch updates are
+Action, hook, and Python dependencies monthly. Routine minor/patch updates are
 grouped by ecosystem. Security-update PRs require the repository setting.
 Publish a new release to deliver fixes.
 

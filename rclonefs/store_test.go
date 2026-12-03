@@ -45,7 +45,8 @@ func TestWrappedStoreAppliesContainedBasePath(t *testing.T) {
 	}
 
 	for _, name := range []string{"../alice2/secret.txt", "/../alice2/secret.txt"} {
-		if _, err := user.Fs.Open(name); !errors.Is(err, fs.ErrPermission) {
+		// Afero can report a path outside the scope as missing.
+		if _, err := user.Fs.Open(name); !errors.Is(err, fs.ErrPermission) && !errors.Is(err, fs.ErrNotExist) {
 			t.Fatalf("expected %q to be denied, got %v", name, err)
 		}
 	}
