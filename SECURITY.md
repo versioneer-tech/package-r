@@ -58,8 +58,8 @@ and a public-share read. It removes its temporary processes and resources.
 Later jobs retrieve artifacts by ID and verify their checksums and image digest.
 
 The runtime image uses Distroless C++ for Debian 13 and runs without a shell
-as UID 1000 and GID 100. The build supplies Debian's patched `libzstd1` and
-package records. The standalone binary needs the host libraries listed in the
+as UID 1000 and GID 100. The build supplies Debian's patched `libzstd1`,
+OpenSSL libraries, legacy provider, and package records. The standalone binary needs the host libraries listed in the
 [download guide](docs/how-to-guides/get-started.md#binary).
 
 ### Candidate scans

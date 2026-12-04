@@ -5,18 +5,28 @@ RUN if ! getent group 100 >/dev/null; then groupadd --gid 100 package-r; fi \
  && mkdir -p /home/package-r \
  && chown -R 1000:100 /home/package-r
 
-# Use Debian's libzstd1 fix until the runtime base includes it.
+# Use Debian's security fixes until the runtime base includes them.
 RUN apt-get update \
- && apt-get install --yes --no-install-recommends libzstd1 \
+ && apt-get install --yes --no-install-recommends libzstd1 libssl3t64 openssl-provider-legacy \
+ && for package in libssl3t64 openssl-provider-legacy; do \
+      dpkg --compare-versions "$(dpkg-query --show --showformat='${Version}' "$package")" ge '3.5.10-1~deb13u1' || exit 1; \
+    done \
  && rm -rf /var/lib/apt/lists/* \
  && mkdir -p /runtime-inventory \
- && dpkg-query --status libzstd1 > /runtime-inventory/libzstd1 \
- && cp /var/lib/dpkg/info/libzstd1:amd64.md5sums /runtime-inventory/libzstd1.md5sums
+ && for package in libzstd1:amd64 libssl3t64:amd64 openssl-provider-legacy; do \
+      dpkg-query --status "$package" > "/runtime-inventory/${package%%:*}" \
+      && cp "/var/lib/dpkg/info/$package.md5sums" "/runtime-inventory/${package%%:*}.md5sums" || exit 1; \
+    done
 
 FROM gcr.io/distroless/cc-debian13:nonroot@sha256:29ee70762214fe8190cea04ef1c0a84a8365879e047ce8f911ae5a5ab2355fa2
 
 COPY --from=accounts /usr/lib/x86_64-linux-gnu/libzstd.so.1* /usr/lib/x86_64-linux-gnu/
 COPY --from=accounts /usr/share/doc/libzstd1/ /usr/share/doc/libzstd1/
+COPY --from=accounts /usr/lib/x86_64-linux-gnu/libssl.so.3 /usr/lib/x86_64-linux-gnu/libcrypto.so.3 /usr/lib/x86_64-linux-gnu/
+COPY --from=accounts /usr/lib/x86_64-linux-gnu/engines-3/ /usr/lib/x86_64-linux-gnu/engines-3/
+COPY --from=accounts /usr/lib/x86_64-linux-gnu/ossl-modules/ /usr/lib/x86_64-linux-gnu/ossl-modules/
+COPY --from=accounts /usr/share/doc/libssl3t64/ /usr/share/doc/libssl3t64/
+COPY --from=accounts /usr/share/doc/openssl-provider-legacy/ /usr/share/doc/openssl-provider-legacy/
 COPY --from=accounts /runtime-inventory/ /var/lib/dpkg/status.d/
 COPY --from=accounts /etc/passwd /etc/group /etc/
 COPY --from=accounts --chown=1000:100 /home/package-r /home/package-r
