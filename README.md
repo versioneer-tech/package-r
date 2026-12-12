@@ -11,9 +11,9 @@ account. You can protect each share with a password.
 
 The web interface supports directory navigation, uploads, downloads, and
 object operations. It previews JSON, Markdown, PDF, common image formats,
-and Cloud Optimized GeoTIFF (COG). Parquet catalogs are exposed as public
-STAC JSON. Authenticated users and public shares can request time-limited
-download URLs.
+Cloud Optimized GeoTIFF (COG), Parquet, and GeoParquet. Parquet catalogs are
+exposed as public STAC JSON. Authenticated users and public shares can request
+time-limited download URLs.
 
 All users access storage through one S3 identity. Its storage policy controls
 which buckets and objects packageR can access. User scopes, path rules, and
@@ -102,8 +102,42 @@ mkdir -p build/dev
 
 Open `http://127.0.0.1:8888` and sign in with `admin` and `my-password`.
 Stop both processes with Ctrl+C. The database and local S3 files remain for
-the next run. See [local development](.vscode/README.md) for VS Code debugging
-and a local STAC Browser.
+the next run.
+
+### VS Code
+
+Download the [test data](tests/README.md#test-data) first. In Terminal →
+Run Task, run setup local development once. This task installs frontend
+dependencies, builds the frontend and backend, and prepares the local database,
+account, and Vienna share. It uses local S3 with synthetic credentials.
+
+Then press F5 and select PackageR. Each launch starts local S3 and
+builds the debug executable. It does not install dependencies or change the
+database. Stop debugging to stop local S3. Sign in with `admin` and
+`my-password`.
+
+After Go changes, restart debugging. After frontend changes, run
+`make build-frontend` and reload the browser. After frontend dependency
+changes, run the same command to install from the lockfile and rebuild.
+Rerun the setup task if the local database or frontend build is missing.
+
+For PackageR & STAC Browser, prepare a STAC Browser checkout at
+`~/stac-browser` and install its dependencies with
+`pnpm --prefix ~/stac-browser install`. Run setup local development with
+STAC Browser, then start that debug configuration. The setup tasks share
+one database; rerun the matching setup task when you change the STAC Browser
+option.
+
+The debug configurations permit all CORS origins for local development.
+Production CORS is disabled unless configured. If startup fails, check the
+task output and ports `19100` (S3), `19101` (rclone control), and `8888`
+(packageR). Rclone output is in `.vscode/local-s3.log`; cache data is in
+`.vscode/cache`. The database is `.vscode/package-r.db`.
+
+To start or stop local S3 without VS Code, run
+`./scripts/local_s3.sh serve` or `./scripts/local_s3.sh stop`. `serve` stays
+in the foreground. Set `RCLONE_BIN` to an absolute path to use another rclone
+binary.
 
 ### Checks
 

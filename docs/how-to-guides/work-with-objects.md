@@ -14,8 +14,9 @@ deployment. Use the directory list or breadcrumb path to navigate.
 
 ## Inspect and download an object
 
-Open a file to use its viewer. Use **Info** to see its name, size,
-modification time, type, checksums, and presigned URL when available.
+Open a file to use its viewer. The path stays below the header in each viewer.
+To inspect a file, select it in the directory list, then use **Info** to see
+its name, size, modification time, type, checksums, and presigned URL when available.
 
 Select **Show** next to **Presigned URL** to display the link. Open the link
 to read the object directly from storage. The URL is valid for at most seven
@@ -52,8 +53,8 @@ A `403 Forbidden` response can also come from the storage policy.
 ## Supported previews
 
 The built-in viewers support common text, image, audio, and video formats.
-packageR also previews TIFF, GeoTIFF, and COG files. It does not provide a
-general Parquet table viewer or a Zarr viewer.
+packageR also previews TIFF, GeoTIFF, COG, Parquet, and GeoParquet files.
+It does not provide a Zarr viewer.
 
 See [Share and preview data](share-and-preview-data.md) to use configured
 public shares, direct object URLs, and STAC catalog responses.

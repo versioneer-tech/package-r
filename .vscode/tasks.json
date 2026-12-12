@@ -2,11 +2,10 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "prepare local development",
+      "label": "setup local development",
       "type": "process",
       "command": "${workspaceFolder}/scripts/local_s3.sh",
-      "args": ["dev"],
-      "isBackground": true,
+      "args": ["setup"],
       "options": {
         "cwd": "${workspaceFolder}",
         "env": {
@@ -20,25 +19,31 @@
           "XDG_CACHE_HOME": "${workspaceFolder}/.vscode/cache"
         }
       },
-      "problemMatcher": {
-        "owner": "package-r-local",
-        "fileLocation": "absolute",
-        "pattern": {
-          "regexp": "^(.*):(\\d+):(\\d+):\\s+(.*)$",
-          "file": 1,
-          "line": 2,
-          "column": 3,
-          "message": 4
-        },
-        "background": {
-          "activeOnStart": true,
-          "beginsPattern": "^\\[local-dev\\] preparing$",
-          "endsPattern": "^\\[local-dev\\] ready$"
-        }
-      }
+      "problemMatcher": []
     },
     {
-      "label": "prepare local development with STAC Browser",
+      "label": "setup local development with STAC Browser",
+      "type": "process",
+      "command": "${workspaceFolder}/scripts/local_s3.sh",
+      "args": ["setup"],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "PACKAGE_R_DATABASE": "${workspaceFolder}/.vscode/package-r.db",
+          "PACKAGE_R_ROOT": "data",
+          "PACKAGE_R_STAC_BROWSER_URL": "http://localhost:8080/external/",
+          "AWS_ACCESS_KEY_ID": "my-access-key",
+          "AWS_SECRET_ACCESS_KEY": "my-secret-key",
+          "AWS_ENDPOINT_URL": "http://127.0.0.1:19100",
+          "AWS_REGION": "us-east-1",
+          "RCLONE_CONFIG": "/dev/null",
+          "XDG_CACHE_HOME": "${workspaceFolder}/.vscode/cache"
+        }
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "start local development",
       "type": "process",
       "command": "${workspaceFolder}/scripts/local_s3.sh",
       "args": ["dev"],
@@ -47,8 +52,6 @@
         "cwd": "${workspaceFolder}",
         "env": {
           "PACKAGE_R_DATABASE": "${workspaceFolder}/.vscode/package-r.db",
-          "PACKAGE_R_ROOT": "data",
-          "PACKAGE_R_STAC_BROWSER_URL": "http://localhost:8080/external/",
           "AWS_ACCESS_KEY_ID": "my-access-key",
           "AWS_SECRET_ACCESS_KEY": "my-secret-key",
           "AWS_ENDPOINT_URL": "http://127.0.0.1:19100",

@@ -63,6 +63,7 @@ export default defineConfig(({ command }) => {
       resolve,
       base: "",
       build: {
+        license: { fileName: "third-party-licenses.txt" },
         rollupOptions: {
           input: {
             index: path.resolve(import.meta.dirname, "./public/index.html"),

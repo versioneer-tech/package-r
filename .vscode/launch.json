@@ -22,7 +22,7 @@
       "program": "${workspaceFolder}/main.go",
       "cwd": "${workspaceFolder}",
       "buildFlags": "-tags=dev",
-      "preLaunchTask": "prepare local development",
+      "preLaunchTask": "start local development",
       "postDebugTask": "stop local S3",
       "presentation": {
         "order": 1
@@ -56,7 +56,7 @@
       "program": "${workspaceFolder}/main.go",
       "cwd": "${workspaceFolder}",
       "buildFlags": "-tags=dev",
-      "preLaunchTask": "prepare local development with STAC Browser",
+      "preLaunchTask": "start local development",
       "postDebugTask": "stop local S3",
       "serverReadyAction": {
         "pattern": "Listening on .*:(\\d+)",

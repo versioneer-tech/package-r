@@ -60,7 +60,8 @@ Authenticated files and public shares use the same browser interface. Public
 shares are read-only and do not show upload, change, delete, download, or
 directory archive actions.
 
-To download a file, select **Info**, then **Show** next to **Presigned URL**.
+To download a file, select it in the directory list, then select **Info**
+and **Show** next to **Presigned URL**.
 Open the displayed link to read the file directly from S3. Supported viewers
 also use presigned URLs for previews.
 
@@ -79,6 +80,28 @@ If the viewer does not load, ask the operator to check
 [object-storage CORS and range requests](configuration.md#browser-access).
 
 ![Authenticated image preview](../imgs/screenshots/authenticated-image-preview.png)
+
+## Preview Parquet and GeoParquet
+
+Open a `.parquet` object from the file list or a public share.
+The **Data** tab shows 100 rows per page. Use **Columns** to select columns
+and expand a cell to inspect nested values or long text. **Schema and metadata**
+shows the file structure and metadata.
+
+![Parquet table with selected columns](../imgs/screenshots/parquet-data-preview.png)
+
+For GeoParquet, **Map sample** shows supported geometry from the first 1,000
+rows. It supports WKB geometry in WGS 84 longitude and latitude. Select a
+geometry, then **Show in table** to open its table page.
+
+![GeoParquet map sample](../imgs/screenshots/geoparquet-map-preview.png)
+
+The example shows streets near Monaco from
+[OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
+Previews use byte-range requests. If a size limit is reached, select fewer
+columns or use the metadata tab. For connection errors, see
+[browser access](configuration.md#browser-access).
 
 ## Publish a STAC-compatible Parquet catalog
 

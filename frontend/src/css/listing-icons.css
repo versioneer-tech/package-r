@@ -24,6 +24,10 @@
 .file-icons [data-type="pdf"] i::before {
   content: "description";
 }
+.file-icons [data-type="parquet"] i::before,
+.file-icons [data-ext=".parquet"] i::before {
+  content: "table_chart";
+}
 .file-icons [data-type="text"] i::before {
   content: "description";
 }
@@ -200,6 +204,7 @@
 .file-icons [data-ext=".apk"] i,
 .file-icons [data-ext=".dex"] i,
 .file-icons [data-ext=".go"] i,
+.file-icons [data-ext=".parquet"] i,
 .file-icons [data-ext=".ods"] i,
 .file-icons [data-ext=".xls"] i,
 .file-icons [data-ext=".xlsx"] i {

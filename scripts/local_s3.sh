@@ -17,7 +17,7 @@ secret_access_key="${AWS_SECRET_ACCESS_KEY:-my-secret-key}"
 server_owned=false
 
 usage() {
-  printf 'Usage: %s dev|serve|stop\n' "$0" >&2
+  printf 'Usage: %s setup|dev|serve|stop\n' "$0" >&2
 }
 
 control_ready() {
@@ -77,16 +77,76 @@ cleanup() {
   exit "$status"
 }
 
-run_development_environment() {
-  local attempt
+prepare_development_database() {
   local database="${PACKAGE_R_DATABASE:-$state_dir/package-r.db}"
   local package_r_bin="$repo_root/package-r"
   local root="${PACKAGE_R_ROOT:-data}"
-  local pid=""
   local stac_browser_url
-  local status
 
-  for command_name in "$rclone_bin" curl make node pnpm; do
+  stac_browser_url="${PACKAGE_R_STAC_BROWSER_URL:-}"
+
+  make -C "$repo_root" build-frontend build-backend-dev
+
+  if [ ! -s "$database" ]; then
+    PACKAGE_R_DATABASE="$database" "$package_r_bin" config init \
+      --address=127.0.0.1 \
+      --port=8888 \
+      --root="$root" \
+      --stac-browser-url="$stac_browser_url" \
+      --auth.method=json \
+      --signup=false \
+      --create-user-dir=false \
+      --perm.create=true \
+      --perm.delete=true \
+      --perm.modify=true \
+      --perm.rename=true \
+      >/dev/null
+  else
+    PACKAGE_R_DATABASE="$database" "$package_r_bin" config set \
+      --address=127.0.0.1 \
+      --port=8888 \
+      --root="$root" \
+      --stac-browser-url="$stac_browser_url" \
+      --auth.method=json \
+      --signup=false \
+      --create-user-dir=false \
+      --perm.create=true \
+      --perm.delete=true \
+      --perm.modify=true \
+      --perm.rename=true \
+      >/dev/null
+  fi
+
+  PACKAGE_R_DATABASE="$database" "$package_r_bin" users add admin my-password \
+    --perm.create=true \
+    --perm.delete=true \
+    --perm.modify=true \
+    --perm.rename=true \
+    >/dev/null
+  PACKAGE_R_DATABASE="$database" "$package_r_bin" shares add \
+    admin vienna-s2l2a-26 /vienna-s2l2a-26 \
+    --catalog-name=vienna-s2l2a-26.parquet \
+    >/dev/null
+}
+
+run_development_environment() {
+  local mode="$1"
+  local attempt
+  local database="${PACKAGE_R_DATABASE:-$state_dir/package-r.db}"
+  local pid=""
+  local sentinel_fixture
+  local status
+  local command_name
+  local -a required_commands=("$rclone_bin" curl)
+
+  if [ "$mode" = "setup" ]; then
+    required_commands+=(make node pnpm)
+  elif [ ! -s "$database" ] || [ ! -s "$repo_root/frontend/dist/public/index.html" ]; then
+    printf '[local-dev] run the "setup local development" task first\n' >&2
+    return 1
+  fi
+
+  for command_name in "${required_commands[@]}"; do
     if ! command -v "$command_name" >/dev/null 2>&1; then
       printf '[local-dev] %s is required\n' "$command_name" >&2
       return 1
@@ -141,51 +201,11 @@ run_development_environment() {
     printf '[local-s3] serving %s at %s\n' "$serve_root" "$endpoint"
   fi
 
-  stac_browser_url="${PACKAGE_R_STAC_BROWSER_URL:-}"
-
-  pnpm --dir "$repo_root/frontend" install --frozen-lockfile
-  make -C "$repo_root" build-backend-dev
-
-  if [ ! -s "$database" ]; then
-    PACKAGE_R_DATABASE="$database" "$package_r_bin" config init \
-      --address=127.0.0.1 \
-      --port=8888 \
-      --root="$root" \
-      --stac-browser-url="$stac_browser_url" \
-      --auth.method=json \
-      --signup=false \
-      --create-user-dir=false \
-      --perm.create=true \
-      --perm.delete=true \
-      --perm.modify=true \
-      --perm.rename=true \
-      >/dev/null
-  else
-    PACKAGE_R_DATABASE="$database" "$package_r_bin" config set \
-      --address=127.0.0.1 \
-      --port=8888 \
-      --root="$root" \
-      --stac-browser-url="$stac_browser_url" \
-      --auth.method=json \
-      --signup=false \
-      --create-user-dir=false \
-      --perm.create=true \
-      --perm.delete=true \
-      --perm.modify=true \
-      --perm.rename=true \
-      >/dev/null
+  if [ "$mode" = "setup" ]; then
+    prepare_development_database
+    printf '[local-dev] setup complete\n'
+    return 0
   fi
-
-  PACKAGE_R_DATABASE="$database" "$package_r_bin" users add admin my-password \
-    --perm.create=true \
-    --perm.delete=true \
-    --perm.modify=true \
-    --perm.rename=true \
-    >/dev/null
-  PACKAGE_R_DATABASE="$database" "$package_r_bin" shares add \
-    admin vienna-s2l2a-26 /vienna-s2l2a-26 \
-    --catalog-name=vienna-s2l2a-26.parquet \
-    >/dev/null
 
   printf '[local-dev] ready\n'
   if [ -n "$pid" ]; then
@@ -206,9 +226,9 @@ run_development_environment() {
   return 0
 }
 
-if [ "${1:-}" = "dev" ]; then
+if [ "${1:-}" = "dev" ] || [ "${1:-}" = "setup" ]; then
   trap cleanup EXIT INT TERM
-  run_development_environment
+  run_development_environment "$1"
 else
   case "${1:-}" in
     serve) serve_s3 ;;

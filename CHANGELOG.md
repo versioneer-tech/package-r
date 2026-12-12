@@ -15,6 +15,14 @@ now-deprecated File Browser project is no longer maintained.
 Existing capabilities, including package sharing and dynamic STAC APIs, remain.
 See the [documentation](docs/index.md) for details.
 
+## vnext.1.3.0 - 2026-12-12
+
+- established parquet file preview support #29
+
+- harmonized layout
+
+- dependency and security upgrades
+
 ## vnext.1.2.4 - 2026-12-04
 
 - fix CVE-2026-107494 and CVE-2026-124709 with patched OpenSSL libraries

@@ -47,6 +47,11 @@ API and browser tests copy `tests/data` to a temporary directory and use local
 rclone S3 with test credentials. They leave the source data unchanged and do
 not use cloud accounts.
 
+`sample-files/sample.parquet` contains 2,820 OpenStreetMap street and path
+segments near Monaco, filtered from Development Seed's [Lonboard fixture][sample-parquet].
+
+[sample-parquet]: https://github.com/developmentseed/lonboard/blob/fc1620e59ffd6b32e0c10b77ee677e65d1ab0a4d/tests/fixtures/monaco_nofilter_noclip_compact.parquet
+
 `make setup-tests` downloads the Vienna Sentinel-2 fixture to
 `tests/data/vienna-s2l2a-26` if its Parquet catalog is missing. To download only
 this fixture:
@@ -100,7 +105,7 @@ PACKAGE_R_PORT=18888 PLAYWRIGHT_FRONTEND_PORT=15173 make test-frontend
 
 Screenshot tests maintain the images used by the documentation. CI uses
 Playwright's pinned Ubuntu 24.04 (`noble`) container. Use the same container
-to compare or update these images. On other operating systems, the six
+to compare or update these images. On other operating systems, the
 screenshot tests are skipped with a warning; the other browser tests still run.
 Follow
 Playwright's [rendering environment guidance](https://playwright.dev/docs/test-snapshots)
@@ -116,7 +121,7 @@ The HTML report is in `frontend/playwright-report/`. Failure details are in
 Open the report with `(cd frontend && pnpm exec playwright show-report)`.
 
 The tests do not need a separate STAC Browser checkout. For a manual preview,
-follow the [local STAC Browser setup](../.vscode/README.md#use-a-local-stac-browser).
+follow the [VS Code setup](../README.md#vs-code).
 
 ### Select checks for a change
 

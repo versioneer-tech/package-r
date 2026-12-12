@@ -21,7 +21,6 @@ const publicSampleShare = "sample-share";
 const screenshotBackendBaseURL = "http://127.0.0.1:8888";
 const overviewPath = `${dataset}/${itemId}/overview.tif`;
 const greenPath = `${dataset}/${itemId}/green.tif`;
-const publicShareOverviewPath = `/share/${publicShare}/${itemId}/overview.tif`;
 const stacBrowserBaseURL = "http://localhost:8080/external/";
 const screenshotOptions = { animations: "disabled", caret: "hide" } as const;
 const publicShareScreenshotOptions = {
@@ -124,9 +123,9 @@ async function expectTiffRendered(canvas: Locator) {
     .toBe(true);
 }
 
-async function openPublicShareOverview(page: Page) {
-  await page.goto(publicShareOverviewPath);
-  await expectTiffRendered(page.locator("#previewer .tiff-preview canvas"));
+async function openPublicShareOverviewInfo(page: Page) {
+  await page.goto(`/share/${publicShare}/${itemId}/`);
+  await page.getByLabel("overview.tif", { exact: true }).click();
   await page.getByRole("button", { name: "Info", exact: true }).click();
   const infoBox = page.locator(".card.floating").filter({
     has: page.getByRole("heading", { name: "File information" }),
@@ -225,7 +224,10 @@ test.describe("packageR use-case UI", () => {
     await expect(transfer).toContainText("/");
     await expect(
       page.getByRole("button", { name: "Info", exact: true })
-    ).toBeVisible();
+    ).toHaveCount(0);
+    await expect(page.locator("#previewer .breadcrumbs")).toContainText(
+      "sample.tif"
+    );
 
     expect(objectGets.length).toBeGreaterThan(1);
     expect(objectGets.every(({ range }) => range?.startsWith("bytes="))).toBe(
@@ -348,7 +350,7 @@ test.describe("packageR use-case UI", () => {
 
     await page.goto(`/files/${overviewPath}`);
 
-    const preview = page.locator("#previewer .preview");
+    const preview = page.locator("#previewer");
     const canvas = preview.locator(".tiff-preview canvas");
     await expectTiffRendered(canvas);
     await expect(canvas).toHaveAttribute("data-stretch", "none");
@@ -358,6 +360,10 @@ test.describe("packageR use-case UI", () => {
     await expect(
       page.getByRole("button", { name: "Share Management", exact: true })
     ).toHaveCount(0);
+    await page.mouse.move(0, 0);
+    await expect(
+      preview.getByRole("button", { name: "Next", exact: true })
+    ).toBeHidden();
     await expect(preview).toHaveScreenshot(
       "authenticated-image-preview.png",
       screenshotOptions
@@ -378,6 +384,50 @@ test.describe("packageR use-case UI", () => {
     await expect(information).toContainText("Percentile (2–98%)");
     await expect(information).toContainText("Display range");
     await expect(information).not.toContainText("Display range—");
+  });
+
+  test("renders Parquet table and GeoParquet map previews", async ({
+    page,
+  }) => {
+    test.skip(!ubuntu24, "Screenshot tests require Ubuntu 24.04");
+    await prepareStableScreenshot(page);
+    await loginAsInitialUser(page);
+    await page.goto("/files/sample-files/sample.parquet");
+
+    const viewer = page.locator("#parquet-viewer");
+    await expect(viewer.locator("tbody tr")).toHaveCount(100, {
+      timeout: 30_000,
+    });
+    await viewer.locator(".columns > summary").click();
+    await viewer.getByLabel("tags", { exact: true }).uncheck();
+    await viewer.getByLabel("geometry", { exact: true }).uncheck();
+    await expect(viewer.getByRole("columnheader")).toHaveText([
+      "#",
+      "feature_id",
+      "name",
+      "highway",
+    ]);
+    await expect(viewer.locator("tbody tr")).toHaveCount(100);
+    await viewer.locator(".columns > summary").click();
+    await page.mouse.move(0, 0);
+    await expect(viewer).toHaveScreenshot(
+      "parquet-data-preview.png",
+      screenshotOptions
+    );
+
+    await viewer.getByRole("tab", { name: "Map sample", exact: true }).click();
+    await expect(viewer.getByRole("tabpanel")).toContainText(
+      "First 1,000 rows: 1,000 geometries shown."
+    );
+    await expect(viewer.locator(".parquet-map canvas")).toBeVisible();
+    await expect(viewer.getByRole("alert")).toHaveCount(0);
+    // Let the WebGL canvas finish its first render before capture.
+    await page.waitForTimeout(1000);
+    await page.mouse.move(0, 0);
+    await expect(viewer).toHaveScreenshot(
+      "geoparquet-map-preview.png",
+      publicShareScreenshotOptions
+    );
   });
 
   test("renders public share directory listing", async ({ page }) => {
@@ -416,16 +466,15 @@ test.describe("packageR use-case UI", () => {
       new RegExp(`/share/${publicShare}/${itemId}/$`)
     );
     await expect(page.getByLabel("rgb.tif")).toBeVisible();
-
   });
 
-  test("previews a public file and creates a presigned URL", async ({
+  test("inspects a public file and creates a presigned URL", async ({
     page,
   }) => {
     test.skip(!ubuntu24, "Screenshot tests require Ubuntu 24.04");
     await prepareStableScreenshot(page);
 
-    const infoBox = await openPublicShareOverview(page);
+    const infoBox = await openPublicShareOverviewInfo(page);
     const md5Link = infoBox.locator("p", { hasText: "MD5:" }).locator("a");
     await md5Link.click();
     await expect(md5Link).toHaveText(/^[a-f0-9]{32}$/);
@@ -465,6 +514,8 @@ test.describe("packageR use-case UI", () => {
     await page.getByRole("button", { name: "Submit" }).click();
 
     await expectTiffRendered(page.locator("#previewer .tiff-preview canvas"));
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByLabel("overview.tif", { exact: true }).click();
     await page.getByRole("button", { name: "Info", exact: true }).click();
     const infoBox = page.locator(".card.floating").filter({
       has: page.getByRole("heading", { name: "File information" }),
@@ -631,7 +682,7 @@ test.describe("packageR use-case UI", () => {
     test.skip(!ubuntu24, "Screenshot tests require Ubuntu 24.04");
     await prepareStableScreenshot(page);
 
-    const infoBox = await openPublicShareOverview(page);
+    const infoBox = await openPublicShareOverviewInfo(page);
     const urlLabels = await infoBox.locator("p strong").allTextContents();
     expect(urlLabels.indexOf("STAC Browser URL: ")).toBeLessThan(
       urlLabels.indexOf("Presigned URL: ")

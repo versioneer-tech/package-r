@@ -149,6 +149,12 @@ func getStaticHandlers(
 
 		w.Header().Set("Content-Encoding", "gzip")
 		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		if strings.HasPrefix(path.Base(r.URL.Path), "parquet.worker-") {
+			// The decoder needs WebAssembly and direct object-storage reads.
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src http: https:;")
+			// Policy changes do not change the worker's content hash.
+			w.Header().Set("Cache-Control", "no-cache")
+		}
 
 		if _, err := w.Write(fileContents); err != nil {
 			return http.StatusInternalServerError, err

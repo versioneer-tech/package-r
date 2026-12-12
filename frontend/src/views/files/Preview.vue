@@ -1,142 +1,92 @@
 <template>
-  <div
+  <FileViewLayout
     id="previewer"
+    :can-close="canClose"
+    @close="close"
     @touchmove.prevent.stop
     @wheel.prevent.stop
     @mousemove="toggleNavigation"
     @touchstart="toggleNavigation"
   >
-    <header-bar v-if="isPdf || isTiff || showNav">
-      <action
-        v-if="canClose"
-        icon="close"
-        :label="$t('buttons.close')"
-        @action="close()"
-      />
-      <title>{{ name }}</title>
-      <action
+    <div
+      v-if="isResizeEnabled && fileStore.req?.type === 'image'"
+      class="image-toolbar"
+    >
+      <button
+        type="button"
+        class="button button--flat"
         :disabled="layoutStore.loading"
-        v-if="isResizeEnabled && fileStore.req?.type === 'image'"
-        :icon="fullSize ? 'photo_size_select_large' : 'hd'"
-        @action="toggleSize"
-      />
-
-      <template #actions>
-        <action
-          :disabled="layoutStore.loading"
-          v-if="permissions.rename"
-          icon="mode_edit"
-          :label="$t('buttons.rename')"
-          show="rename"
-        />
-        <action
-          :disabled="layoutStore.loading"
-          v-if="permissions.delete"
-          icon="delete"
-          :label="$t('buttons.delete')"
-          @action="deleteFile"
-          id="delete-button"
-        />
-        <action
-          :disabled="layoutStore.loading"
-          v-if="permissions.download"
-          icon="file_download"
-          :label="$t('buttons.download')"
-          @action="download"
-        />
-        <action
-          :disabled="layoutStore.loading"
-          icon="info"
-          :label="$t('buttons.info')"
-          show="info"
-        />
-      </template>
-    </header-bar>
-
-    <div class="loading delayed" v-if="layoutStore.loading">
-      <div class="spinner">
-        <div class="bounce1"></div>
-        <div class="bounce2"></div>
-        <div class="bounce3"></div>
-      </div>
+        :aria-pressed="fullSize"
+        @click="toggleSize"
+      >
+        <i class="material-icons" aria-hidden="true">{{
+          fullSize ? "photo_size_select_large" : "hd"
+        }}</i>
+        {{ $t(fullSize ? "buttons.previewSize" : "buttons.originalSize") }}
+      </button>
     </div>
-    <template v-else>
-      <div class="preview">
-        <ExtendedImage v-if="fileStore.req?.type == 'image'" :src="raw" />
-        <TiffRenderer
-          v-else-if="fileStore.req?.type === 'tiff'"
-          :url="fileStore.req?.presignedURL"
-        />
-        <audio
-          v-else-if="fileStore.req?.type == 'audio'"
-          ref="player"
-          :src="raw"
-          controls
-          :autoplay="autoPlay"
-          @play="autoPlay = true"
-        ></audio>
-        <VideoPlayer
-          v-else-if="fileStore.req?.type == 'video'"
-          ref="player"
-          :source="raw"
-          :options="videoOptions"
-        >
-        </VideoPlayer>
-        <object v-else-if="isPdf" class="pdf" :data="raw"></object>
-        <div v-else-if="fileStore.req?.type == 'blob'" class="info">
-          <div class="title">
-            <i class="material-icons">feedback</i>
-            {{ $t("files.noPreview") }}
-          </div>
-          <div>
-            <a target="_blank" :href="downloadUrl" class="button button--flat">
-              <div>
-                <i class="material-icons">file_download</i
-                >{{ $t("buttons.download") }}
-              </div>
-            </a>
-            <a
-              target="_blank"
-              :href="raw"
-              class="button button--flat"
-              v-if="!fileStore.req?.isDir"
-            >
-              <div>
-                <i class="material-icons">open_in_new</i
-                >{{ $t("buttons.openFile") }}
-              </div>
-            </a>
-          </div>
+    <div class="preview-content">
+      <div class="loading delayed" v-if="layoutStore.loading">
+        <div class="spinner">
+          <div class="bounce1"></div>
+          <div class="bounce2"></div>
+          <div class="bounce3"></div>
         </div>
       </div>
-    </template>
+      <template v-else>
+        <div :key="fileStore.req?.path" class="preview">
+          <ExtendedImage v-if="fileStore.req?.type == 'image'" :src="raw" />
+          <TiffRenderer
+            v-else-if="fileStore.req?.type === 'tiff'"
+            :url="fileStore.req?.presignedURL"
+          />
+          <audio
+            v-else-if="fileStore.req?.type == 'audio'"
+            ref="player"
+            :src="raw"
+            controls
+            :autoplay="autoPlay"
+            @play="autoPlay = true"
+          ></audio>
+          <VideoPlayer
+            v-else-if="fileStore.req?.type == 'video'"
+            ref="player"
+            :source="raw"
+            :options="videoOptions"
+          >
+          </VideoPlayer>
+          <object v-else-if="isPdf" class="pdf" :data="raw"></object>
+        </div>
+      </template>
 
-    <button
-      @click="prev"
-      @mouseover="hoverNav = true"
-      @mouseleave="hoverNav = false"
-      :class="{ hidden: !hasPrevious || !showNav }"
-      :aria-label="$t('buttons.previous')"
-      :title="$t('buttons.previous')"
-    >
-      <i class="material-icons">chevron_left</i>
-    </button>
-    <button
-      @click="next"
-      @mouseover="hoverNav = true"
-      @mouseleave="hoverNav = false"
-      :class="{ hidden: !hasNext || !showNav }"
-      :aria-label="$t('buttons.next')"
-      :title="$t('buttons.next')"
-    >
-      <i class="material-icons">chevron_right</i>
-    </button>
-  </div>
+      <button
+        class="preview-previous"
+        @click="prev"
+        @mouseover="hoverNav = true"
+        @mouseleave="hoverNav = false"
+        :class="{ hidden: !hasPrevious || !showNav }"
+        :aria-label="$t('buttons.previous')"
+        :title="$t('buttons.previous')"
+      >
+        <i class="material-icons">chevron_left</i>
+      </button>
+      <button
+        class="preview-next"
+        @click="next"
+        @mouseover="hoverNav = true"
+        @mouseleave="hoverNav = false"
+        :class="{ hidden: !hasNext || !showNav }"
+        :aria-label="$t('buttons.next')"
+        :title="$t('buttons.next')"
+      >
+        <i class="material-icons">chevron_right</i>
+      </button>
+    </div>
+  </FileViewLayout>
 </template>
 
 <script setup lang="ts">
-import { useAuthStore } from "@/stores/auth";
-import { EMPTY_PERMISSIONS, useBrowserStore } from "@/stores/browser";
+import { useBrowserStore } from "@/stores/browser";
 import { useFileStore } from "@/stores/file";
 import { useLayoutStore } from "@/stores/layout";
 
@@ -144,20 +94,18 @@ import { browser as api } from "@/api";
 import { resizePreview } from "@/utils/constants";
 import url from "@/utils/url";
 import { throttle } from "lodash-es";
-import HeaderBar from "@/components/header/HeaderBar.vue";
-import Action from "@/components/header/Action.vue";
+import FileViewLayout from "@/components/files/FileViewLayout.vue";
 import ExtendedImage from "@/components/files/ExtendedImage.vue";
 import TiffRenderer from "@/renderers/TiffRenderer.vue";
 import VideoPlayer from "@/components/files/VideoPlayer.vue";
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
-const mediaTypes: ResourceType[] = ["image", "tiff", "video", "audio", "blob"];
+const mediaTypes: ResourceType[] = ["image", "tiff", "video", "audio", "pdf"];
 
 const previousLink = ref<string>("");
 const nextLink = ref<string>("");
 const listing = ref<ResourceItem[] | null>(null);
-const name = ref<string>("");
 const fullSize = ref<boolean>(false);
 const showNav = ref<boolean>(true);
 const navTimeout = ref<null | number>(null);
@@ -167,7 +115,6 @@ const player = ref<HTMLVideoElement | HTMLAudioElement | null>(null);
 
 const $showError = inject<IToastError>("$showError")!;
 
-const authStore = useAuthStore();
 const browserStore = useBrowserStore();
 const fileStore = useFileStore();
 const layoutStore = useLayoutStore();
@@ -185,12 +132,6 @@ const canClose = computed(
     route.path.replace(/\/$/, "") !== browserStore.basePath
 );
 
-const permissions = computed(() =>
-  browserStore.readOnly
-    ? EMPTY_PERMISSIONS
-    : (authStore.user?.perm ?? EMPTY_PERMISSIONS)
-);
-
 const downloadUrl = computed(() =>
   fileStore.req ? api.getDownloadURL(fileStore.req, true) : ""
 );
@@ -203,8 +144,7 @@ const raw = computed(() => {
   return downloadUrl.value;
 });
 
-const isPdf = computed(() => fileStore.req?.extension.toLowerCase() == ".pdf");
-const isTiff = computed(() => fileStore.req?.type === "tiff");
+const isPdf = computed(() => fileStore.req?.type === "pdf");
 
 const isResizeEnabled = computed(() => resizePreview);
 
@@ -212,42 +152,29 @@ const videoOptions = computed(() => {
   return { autoplay: autoPlay.value };
 });
 
-watch(route, () => {
-  updatePreview();
-  toggleNavigation();
-});
-
-// Specify hooks
-onMounted(async () => {
-  window.addEventListener("keydown", key);
-  if (fileStore.oldReq) {
-    listing.value = fileStore.oldReq.items;
+watch(
+  () => fileStore.req?.path,
+  () => {
+    if (!fileStore.req || fileStore.req.isDir) return;
+    fullSize.value = false;
     updatePreview();
+    toggleNavigation();
   }
+);
+
+onMounted(() => {
+  window.addEventListener("keydown", key);
+  if (fileStore.oldReq?.isDir) {
+    listing.value = fileStore.oldReq.items;
+  }
+  updatePreview();
 });
 
-onBeforeUnmount(() => window.removeEventListener("keydown", key));
-
-// Specify methods
-const deleteFile = () => {
-  layoutStore.showHover({
-    prompt: "delete",
-    confirm: () => {
-      if (listing.value === null) {
-        return;
-      }
-      listing.value = listing.value.filter((item) => item.name !== name.value);
-
-      if (hasNext.value) {
-        next();
-      } else if (!hasPrevious.value && !hasNext.value) {
-        close();
-      } else {
-        prev();
-      }
-    },
-  });
-};
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown", key);
+  toggleNavigation.cancel();
+  if (navTimeout.value) clearTimeout(navTimeout.value);
+});
 
 const prev = () => {
   hoverNav.value = false;
@@ -279,10 +206,7 @@ const updatePreview = async () => {
     autoPlay.value = false;
   }
 
-  const dirs = route.fullPath.split("/");
-  name.value = decodeURIComponent(dirs[dirs.length - 1]);
-
-  if (!listing.value) {
+  if (!listing.value && canClose.value) {
     try {
       const path = url.removeLastDir(route.path);
       const res = await api.fetch(path);
@@ -296,7 +220,7 @@ const updatePreview = async () => {
   nextLink.value = "";
   if (listing.value) {
     for (let i = 0; i < listing.value.length; i++) {
-      if (listing.value[i].name !== name.value) {
+      if (listing.value[i].name !== fileStore.req?.name) {
         continue;
       }
 
@@ -328,7 +252,7 @@ const toggleNavigation = throttle(function () {
   }
 
   navTimeout.value = window.setTimeout(() => {
-    showNav.value = false || hoverNav.value;
+    showNav.value = hoverNav.value;
     navTimeout.value = null;
   }, 1500);
 }, 500);
@@ -341,6 +265,4 @@ const close = () => {
   const uri = url.removeLastDir(route.path) + "/";
   router.push({ path: uri });
 };
-
-const download = () => window.open(downloadUrl.value);
 </script>

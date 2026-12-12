@@ -9,7 +9,7 @@ Parquet catalog inside a package can provide public [SpatioTemporal Asset
 Catalog (STAC)](https://stacspec.org/) JSON.
 
 packageR previews JSON, Markdown, PDF, common image formats, and cloud-native
-formats such as Cloud Optimized GeoTIFF (COG).
+formats such as Cloud Optimized GeoTIFF (COG), Parquet, and GeoParquet.
 
 packageR connects to object storage directly:
 

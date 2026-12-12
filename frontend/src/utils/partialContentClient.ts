@@ -1,15 +1,14 @@
 import { BaseClient, BaseResponse } from "geotiff";
+import {
+  isCompatiblePartialResponse,
+  PreviewRequestError,
+} from "./rangeResponse";
+
+export { PreviewRequestError } from "./rangeResponse";
 
 interface ByteRange {
   start: number;
   end: number;
-}
-
-export class PreviewRequestError extends Error {
-  constructor(public readonly status: number) {
-    super(`Preview request failed with HTTP ${status}`);
-    this.name = "PreviewRequestError";
-  }
 }
 
 function parseRange(
@@ -46,18 +45,9 @@ class PartialContentResponse extends BaseResponse {
   ) {
     super();
 
-    const contentLength = Number(response.headers.get("content-length"));
-    const expectedLength = range ? range.end - range.start + 1 : 0;
-    const expectedContentRange = range
-      ? `bytes ${range.start}-${range.end}/${objectSize}`
-      : "";
-    const contentRange = response.headers.get("content-range");
     this.compatiblePartialResponse =
-      [200, 206].includes(response.status) &&
       range !== null &&
-      objectSize > expectedLength &&
-      contentLength === expectedLength &&
-      (contentRange === null || contentRange === expectedContentRange);
+      isCompatiblePartialResponse(response, range.start, range.end, objectSize);
   }
 
   get status() {

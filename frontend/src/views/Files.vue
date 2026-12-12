@@ -44,6 +44,7 @@ import {
 import { browser as api } from "@/api";
 import { storeToRefs } from "pinia";
 import { useBrowserStore } from "@/stores/browser";
+import { useAuthStore } from "@/stores/auth";
 import { useFileStore } from "@/stores/file";
 import { useLayoutStore } from "@/stores/layout";
 import { useUploadStore } from "@/stores/upload";
@@ -62,9 +63,13 @@ const Preview = defineAsyncComponent(() => import("@/views/files/Preview.vue"));
 const TextViewer = defineAsyncComponent(
   () => import("@/views/files/TextViewer.vue")
 );
+const ParquetViewer = defineAsyncComponent(
+  () => import("@/views/files/ParquetViewer.vue")
+);
 
 const layoutStore = useLayoutStore();
 const browserStore = useBrowserStore();
+const authStore = useAuthStore();
 const fileStore = useFileStore();
 const uploadStore = useUploadStore();
 
@@ -121,8 +126,14 @@ const currentView = computed(() => {
     return FileListing;
   }
 
+  if (req.type === "parquet") return ParquetViewer;
+
   if (req.type === "text" || req.type === "textImmutable") {
-    return browserStore.readOnly ? TextViewer : Editor;
+    return req.type === "text" &&
+      !browserStore.readOnly &&
+      authStore.user?.perm.modify
+      ? Editor
+      : TextViewer;
   }
 
   if (

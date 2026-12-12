@@ -18,7 +18,7 @@ RUN apt-get update \
       && cp "/var/lib/dpkg/info/$package.md5sums" "/runtime-inventory/${package%%:*}.md5sums" || exit 1; \
     done
 
-FROM gcr.io/distroless/cc-debian13:nonroot@sha256:29ee70762214fe8190cea04ef1c0a84a8365879e047ce8f911ae5a5ab2355fa2
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
 
 COPY --from=accounts /usr/lib/x86_64-linux-gnu/libzstd.so.1* /usr/lib/x86_64-linux-gnu/
 COPY --from=accounts /usr/share/doc/libzstd1/ /usr/share/doc/libzstd1/

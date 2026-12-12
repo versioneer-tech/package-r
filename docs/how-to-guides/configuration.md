@@ -124,7 +124,7 @@ a rename between buckets because each bucket has a separate backend.
 
 ### Browser access
 
-Browser COG previews use presigned object URLs. Configure S3 CORS for the
+COG and Parquet previews use presigned object URLs. Configure S3 CORS for the
 packageR and viewer origins. Allow `GET`, `HEAD`, and the `Range` request
 header. Expose `Accept-Ranges`, `Content-Range`, `Content-Length`, and `ETag`.
 Storage proxies must preserve range requests and `206` responses.

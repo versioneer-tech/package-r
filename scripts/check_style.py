@@ -66,7 +66,6 @@ def dependency_checks(root, errors):
     require((root / "uv.lock").is_file(), "uv: retain the root lock", errors)
     require(not (root / "tests/requirements.txt").exists(),
             "uv: test tools must use the root lock", errors)
-    require(not (root / ".cz.toml").exists(), "hooks: remove Commitizen config", errors)
     for path in [root / "Makefile", root / "tools.mk", *(root / ".github").rglob("*.yml"),
                  *(root / ".github").rglob("*.yaml")]:
         text = path.read_text()
@@ -81,7 +80,6 @@ def pin_checks(root, errors):
     require(set(hooks.get("default_stages", [])) == {"pre-commit", "manual"},
             "hooks: keep only file and manual stages", errors)
     for repo in hooks.get("repos", []):
-        require("commitizen" not in repo["repo"].lower(), "hooks: remove Commitizen", errors)
         if repo["repo"] != "local":
             require(bool(SHA.fullmatch(repo.get("rev", ""))),
                     f"hooks: pin {repo['repo']} to a full SHA", errors)

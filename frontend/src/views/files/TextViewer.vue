@@ -1,16 +1,9 @@
 <template>
-  <div id="text-viewer-container">
-    <header-bar>
-      <action
-        v-if="canClose"
-        icon="close"
-        :label="t('buttons.close')"
-        @action="close"
-      />
-      <title>{{ fileStore.req?.name ?? "" }}</title>
-    </header-bar>
-
-    <Breadcrumbs :base="browserStore.basePath" noLink />
+  <FileViewLayout
+    id="text-viewer-container"
+    :can-close="canClose"
+    @close="close"
+  >
     <section
       v-if="isMarkdown"
       class="md_preview markdown-viewer"
@@ -19,27 +12,23 @@
       v-html="renderedMarkdown"
     ></section>
     <pre v-else data-testid="text-viewer" tabindex="0">{{ textContent }}</pre>
-  </div>
+  </FileViewLayout>
 </template>
 
 <script setup lang="ts">
-import Action from "@/components/header/Action.vue";
-import HeaderBar from "@/components/header/HeaderBar.vue";
-import Breadcrumbs from "@/components/Breadcrumbs.vue";
+import FileViewLayout from "@/components/files/FileViewLayout.vue";
 import { useBrowserStore } from "@/stores/browser";
 import { useFileStore } from "@/stores/file";
 import url from "@/utils/url";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { computed } from "vue";
-import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 
 const browserStore = useBrowserStore();
 const fileStore = useFileStore();
 const route = useRoute();
 const router = useRouter();
-const { t } = useI18n();
 
 const content = computed(() => fileStore.req?.content ?? "");
 const extension = computed(() => fileStore.req?.extension.toLowerCase() ?? "");
@@ -65,7 +54,9 @@ const textContent = computed(() => {
 });
 
 const canClose = computed(
-  () => route.path.replace(/\/$/, "") !== browserStore.basePath
+  () =>
+    !browserStore.readOnly ||
+    route.path.replace(/\/$/, "") !== browserStore.basePath
 );
 
 const close = () => {
@@ -77,26 +68,6 @@ const close = () => {
 </script>
 
 <style scoped>
-#text-viewer-container {
-  display: flex;
-  flex-direction: column;
-  background: var(--background);
-  position: fixed;
-  padding-top: 4em;
-  inset: 0;
-  z-index: 9998;
-  overflow: hidden;
-}
-
-#text-viewer-container :deep(.bar) {
-  background: var(--surfacePrimary);
-}
-
-#text-viewer-container :deep(.breadcrumbs) {
-  height: 2.3em;
-  padding: 0 1em;
-}
-
 pre {
   box-sizing: border-box;
   flex: 1;
@@ -120,6 +91,7 @@ pre {
   width: 100%;
   min-height: 0;
   max-height: none;
+  border: 0;
   margin: 0;
   overflow: auto;
   color: var(--textPrimary);

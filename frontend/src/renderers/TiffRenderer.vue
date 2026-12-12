@@ -319,8 +319,9 @@ onMounted(renderTiff);
 .tiff-status {
   box-sizing: border-box;
   height: 100%;
-  padding-top: 50vh;
-  color: rgba(255, 255, 255, 0.75);
+  display: grid;
+  place-items: center;
+  color: var(--textSecondary);
   text-align: center;
 }
 
@@ -330,7 +331,7 @@ onMounted(renderTiff);
   gap: 1.5rem;
   width: 100%;
   height: 100%;
-  padding: 4rem 3.5rem 1rem;
+  padding: 1rem 3.5rem;
 }
 
 .tiff-image {
@@ -359,8 +360,8 @@ onMounted(renderTiff);
   overflow: auto;
   padding: 1rem;
   border-radius: 0.35rem;
-  color: #222;
-  background: #fff;
+  color: var(--textPrimary);
+  background: var(--surfacePrimary);
   text-align: left;
 }
 
@@ -389,7 +390,7 @@ onMounted(renderTiff);
 }
 
 .tiff-information dt {
-  color: #666;
+  color: var(--textSecondary);
 }
 
 .tiff-information dd {
@@ -399,12 +400,19 @@ onMounted(renderTiff);
 
 @media (max-width: 737px) {
   .tiff-preview {
+    flex-direction: column;
     gap: 0.75rem;
-    padding: 4rem 1rem 1rem;
+    padding: 1rem;
+  }
+
+  .tiff-image {
+    min-height: 0;
   }
 
   .tiff-information {
-    flex-basis: 12rem;
+    align-self: stretch;
+    flex: 0 1 auto;
+    max-height: 40%;
   }
 }
 </style>

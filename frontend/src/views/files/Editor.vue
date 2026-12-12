@@ -1,33 +1,31 @@
 <template>
-  <div id="editor-container" @wheel.prevent.stop>
-    <header-bar>
-      <action
-        v-if="canClose"
-        icon="close"
-        :label="t('buttons.close')"
-        @action="close()"
-      />
-      <title>{{ fileStore.req?.name ?? "" }}</title>
-
-      <action
+  <FileViewLayout
+    id="editor-container"
+    :can-close="canClose"
+    @close="close"
+    @wheel.prevent.stop
+  >
+    <template #actions>
+      <Action
         v-if="canModify"
         id="save-button"
         icon="save"
         :label="t('buttons.save')"
         @action="save()"
       />
+    </template>
+    <div v-if="isMarkdownFile" class="editor-toolbar">
+      <button
+        type="button"
+        class="button button--flat"
+        :aria-pressed="isPreview"
+        @click="preview()"
+      >
+        <i class="material-icons" aria-hidden="true">preview</i>
+        {{ t("buttons.preview") }}
+      </button>
+    </div>
 
-      <action
-        icon="preview"
-        :label="t('buttons.preview')"
-        @action="preview()"
-        v-show="isMarkdownFile"
-      />
-    </header-bar>
-
-    <Breadcrumbs :base="browserStore.basePath" noLink />
-
-    <!-- preview container -->
     <div
       v-show="isPreview && isMarkdownFile"
       id="preview-container"
@@ -36,7 +34,7 @@
     ></div>
 
     <form v-show="!isPreview || !isMarkdownFile" id="editor"></form>
-  </div>
+  </FileViewLayout>
 </template>
 
 <script setup lang="ts">
@@ -47,9 +45,8 @@ import ace, { Ace, version as ace_version } from "ace-builds";
 import modelist from "ace-builds/src-noconflict/ext-modelist";
 import "ace-builds/src-noconflict/ext-language_tools";
 
-import HeaderBar from "@/components/header/HeaderBar.vue";
+import FileViewLayout from "@/components/files/FileViewLayout.vue";
 import Action from "@/components/header/Action.vue";
-import Breadcrumbs from "@/components/Breadcrumbs.vue";
 import { useAuthStore } from "@/stores/auth";
 import { useBrowserStore } from "@/stores/browser";
 import { useFileStore } from "@/stores/file";
@@ -84,7 +81,10 @@ const editor = ref<Ace.Editor | null>(null);
 
 const isPreview = ref(false);
 const previewContent = ref("");
-const canModify = !browserStore.readOnly && !!authStore.user?.perm.modify;
+const canModify =
+  fileStore.req?.type === "text" &&
+  !browserStore.readOnly &&
+  !!authStore.user?.perm.modify;
 const canClose = computed(
   () =>
     !browserStore.readOnly ||
@@ -209,3 +209,20 @@ const preview = () => {
   isPreview.value = !isPreview.value;
 };
 </script>
+
+<style scoped>
+.editor-toolbar {
+  padding: 0.5rem 1rem;
+  background: var(--surfacePrimary);
+  border-bottom: 1px solid var(--divider);
+}
+
+#preview-container {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  border: 0;
+  color: var(--textPrimary);
+  background: var(--background);
+}
+</style>

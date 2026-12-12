@@ -159,61 +159,26 @@ main .spinner .bounce2 {
 
 /* PREVIEWER */
 
-#previewer {
-  background-color: rgba(0, 0, 0, 0.99);
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 9999;
-  overflow: hidden;
+#previewer .image-toolbar {
+  padding: 0.5rem 1rem;
+  background: var(--surfacePrimary);
+  border-bottom: 1px solid var(--divider);
 }
 
-#previewer header {
-  background: none;
-  color: #fff;
-  border-bottom: 0;
-  box-shadow: none;
-  z-index: 19999;
-}
-
-#previewer header > .action i {
-  color: #fff;
-  text-shadow: 1px 1px 1px #000000;
-}
-
-#previewer header > title {
-  white-space: nowrap;
-  text-shadow: 1px 1px 1px #000000;
-}
-
-@media (min-width: 738px) {
-  #previewer header #dropdown .action i {
-    color: #fff;
-    text-shadow: 1px 1px 1px #000000;
-  }
-}
-
-#previewer header .action:hover {
-  background-color: rgba(255, 255, 255, 0.3);
-}
-
-#previewer header .action span {
-  display: none;
+#previewer .preview-content {
+  position: relative;
+  flex: 1;
+  min-height: 0;
 }
 
 #previewer .preview {
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   height: 100%;
+  text-align: center;
 }
 
-#previewer .preview pre {
-  text-align: left;
-  overflow: auto;
-}
-
-#previewer .preview pre,
 #previewer .preview video,
 #previewer .preview img {
   max-height: 100%;
@@ -221,96 +186,51 @@ main .spinner .bounce2 {
 }
 
 #previewer .preview audio {
-  width: 95%;
-  height: 88%;
+  width: min(95%, 40rem);
 }
 
-#previewer .preview video {
-  height: 100%;
-}
-
-#previewer .vjs-error-display {
-  margin-top: 40%;
-}
-
-#previewer .preview .info {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  font-size: 1.5em;
-  color: #fff;
-}
-
-#previewer .preview .info .title {
-  margin-bottom: 1em;
-}
-
-#previewer .preview .info .title i {
-  display: block;
-  margin-bottom: 0.1em;
-  font-size: 6rem;
-}
-
-#previewer .preview .info .button {
-  display: inline-block;
-}
-
-#previewer .preview .info .button:hover {
-  background-color: rgba(255, 255, 255, 0.2);
-}
-
-#previewer .preview .info .button i {
-  display: block;
-  margin-bottom: 4px;
-  font-size: 1.95rem;
-}
-
+#previewer .preview video,
 #previewer .pdf {
   width: 100%;
   height: 100%;
-  padding-top: 4em;
 }
 
-#previewer h2.message {
-  color: rgba(255, 255, 255, 0.5);
-}
-
-#previewer > button {
-  position: fixed;
+#previewer .preview-content > button {
+  position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  background-color: rgba(80, 80, 80, 0.5);
-  color: white;
+  background: var(--surfacePrimary);
+  color: var(--textPrimary);
+  box-shadow: 0 1px 4px var(--borderPrimary);
   border-radius: 50%;
   cursor: pointer;
   border: 0;
   margin: 0;
   padding: 0;
-  transition: 0.2s ease all;
+  transition: opacity 0.2s ease;
 }
 
-#previewer > button.hidden {
+#previewer .preview-content > button.hidden {
   opacity: 0;
   visibility: hidden;
 }
 
-#previewer > button > i {
+#previewer .preview-content > button > i {
   padding: 0.4em;
 }
 
-#previewer > button:first-of-type {
+#previewer .preview-previous {
   left: 0.5em;
 }
 
-#previewer > button:last-of-type {
+#previewer .preview-next {
   right: 0.5em;
 }
 
 #previewer .spinner {
   text-align: center;
-  position: fixed;
-  top: calc(50% + 1.85em);
+  position: absolute;
+  top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
 }
@@ -323,44 +243,14 @@ main .spinner .bounce2 {
 
 /* EDITOR */
 
-#editor-container {
-  display: flex;
-  flex-direction: column;
-  background-color: var(--background);
-  position: fixed;
-  padding-top: 4em;
-  top: 0;
-  left: 0;
-  height: 100%;
-  width: 100%;
-  z-index: 9998;
-  overflow: hidden;
-}
-
-#editor-container .bar {
-  background: var(--surfacePrimary);
-}
-
 #editor-container #editor {
   flex: 1;
-}
-
-#editor-container .breadcrumbs {
-  height: 2.3em;
-  padding: 0 1em;
+  min-height: 0;
 }
 
 /*** RTL - flip and position arrow of path ***/
 html[dir="rtl"] .breadcrumbs .chevron {
   transform: scaleX(-1) translateX(16em);
-}
-
-#editor-container .breadcrumbs span {
-  font-size: 0.75rem;
-}
-
-#editor-container .breadcrumbs i {
-  font-size: 1rem;
 }
 
 /* * * * * * * * * * * * * * * *
