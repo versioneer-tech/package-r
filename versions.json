@@ -1,10 +1,15 @@
 [
   {
-    "version": "vnext.1.2.4",
-    "title": "vnext.1.2.4",
+    "version": "vnext.1.3.0",
+    "title": "vnext.1.3.0",
     "aliases": [
       "latest"
     ]
+  },
+  {
+    "version": "vnext.1.2.4",
+    "title": "vnext.1.2.4",
+    "aliases": []
   },
   {
     "version": "vnext.1.2.3",
