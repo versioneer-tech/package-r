@@ -5,7 +5,6 @@ import os
 import shutil
 import subprocess
 import sys
-import sysconfig
 import tempfile
 import threading
 import unittest
@@ -70,8 +69,8 @@ elif name == "package-r" and args[:2] == ["config", "init"]:
             (self.bin / name).symlink_to(mock)
         self.env = {
             "PATH": str(self.bin) + os.pathsep + os.defpath,
-            # CI's Python stub needs its shared library directory.
-            "LD_LIBRARY_PATH": sysconfig.get_config_var("LIBDIR") or "",
+            # CI relocates Python, but LIBDIR retains the original install path.
+            "LD_LIBRARY_PATH": str(Path(sys.base_prefix) / sys.platlibdir),
             "TEST_ROOT": str(self.root),
             "PACKAGE_R_DATABASE": str(self.root / ".vscode/package-r.db"),
             "AWS_ACCESS_KEY_ID": "test-access",
