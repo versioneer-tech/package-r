@@ -110,8 +110,33 @@ func TestSharesAddUpdatesSTACMetadata(t *testing.T) {
 		"--config", configPath, "--database", dbPath,
 		"shares", "add", "admin", "my-share", "/files",
 		"--catalog-name", "catalog.parquet",
-		"--stac-metadata", `{"httpAuth":{"issuerUrl":"https://identity.acme.com/realms/acme","audience":"example"},"s3":{"endpointUrl":"https://example.lab.platform.acme.com","bucket":"composite","signingId":"example.s3.composite","auth":{"issuerUrl":"https://identity.acme.com/realms/acme","audience":"example"}}}`,
+		"--stac-metadata", `{
+			"future":{"enabled":true},
+			"httpAuth":{"issuerUrl":"https://identity.acme.com/realms/acme","audience":"example","identityRefs":["platform-identity","other-identity"]},
+			"s3":{
+				"endpointUrl":"https://example.lab.platform.acme.com","bucket":"composite",
+				"credentialProvider":{"type":"jwtSessionToken","signingKeyId":"example.s3.composite","signingValue":"example.s3.composite"},
+				"identityRefs":["platform-identity","other-identity"]
+			},
+			"identities":{
+				"platform-identity":{"discoveryUrl":"https://identity.acme.com/realms/acme/.well-known/openid-configuration","tokenRequest":{"client_id":"eoapi","scope":"openid s3_exports","future":true}},
+				"other-identity":{"discoveryUrl":"https://identity.other.example/.well-known/openid-configuration","tokenRequest":{"client_id":"external-client","scope":"openid data:read"}}
+			}
+		}`,
 	)
+	t.Run("stored identities", func(t *testing.T) {
+		stored, err := openTestStorage(t, dbPath).Share.GetByHash("my-share")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stored.STAC == nil || stored.STAC.S3 == nil || stored.STAC.S3.CredentialProvider == nil ||
+			stored.STAC.S3.CredentialProvider.SigningValue != "example.s3.composite" || len(stored.STAC.Identities) != 2 ||
+			stored.STAC.HTTPAuth == nil || len(stored.STAC.HTTPAuth.IdentityRefs) != 2 || len(stored.STAC.S3.IdentityRefs) != 2 ||
+			stored.STAC.Identities["platform-identity"].TokenRequest.Scope != "openid s3_exports" ||
+			stored.STAC.Identities["other-identity"].TokenRequest.Scope != "openid data:read" {
+			t.Fatalf("JWT credential metadata was not saved: %#v", stored.STAC)
+		}
+	})
 	runPackageRCommand(t,
 		"--config", configPath, "--database", dbPath,
 		"shares", "add", "admin", "my-share", "/files",
@@ -123,7 +148,8 @@ func TestSharesAddUpdatesSTACMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	if link.CatalogURL != "/files/catalog.parquet" || link.STAC == nil || link.STAC.S3 == nil ||
-		link.STAC.S3.Bucket != "public" || link.STAC.HTTPAuth != nil || link.STAC.S3.Auth != nil {
+		link.STAC.S3.Bucket != "public" || link.STAC.HTTPAuth != nil || link.STAC.S3.Auth != nil ||
+		link.STAC.S3.CredentialProvider != nil || len(link.STAC.S3.IdentityRefs) != 0 || len(link.STAC.Identities) != 0 {
 		t.Fatalf("updated share kept stale STAC metadata: %#v", link)
 	}
 }

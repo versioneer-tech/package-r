@@ -1,7 +1,10 @@
 # ADR-001: Use rclone VFS for object storage
 
-- Status: Accepted
-- Date: 2026-08-30
+> Written: 30.08.2026.
+
+## Status
+
+Accepted.
 
 ## Context
 

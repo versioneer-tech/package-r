@@ -209,13 +209,19 @@ prefix or change the endpoint's access policy.
 | --- | --- |
 | `httpAuth` | Add only when HTTP routes require a bearer token. |
 | `httpAuth.issuerUrl`, `httpAuth.audience` | Required when `httpAuth` is set. Describe the token issuer and accepted audience. |
+| `httpAuth.identityRefs` | Optional list of names in `identities`. The HTTP bearer scheme references these alternative token sources. |
+| `identities` | Shared map of named OIDC token sources. Names use letters, digits, `.`, `_`, or `-`; `oauth2-token` and `s3-export` are reserved. |
+| `identities.<name>.discoveryUrl` | Required OIDC configuration URL; rendered as `openIdConnectUrl`. |
+| `identities.<name>.tokenRequest` | Required `client_id` for a configured client and optional space-separated `scope`. An omitted or empty scope leaves scope selection to that client. |
 | `s3.endpointUrl`, `s3.bucket` | Required when `s3` is set. Give the client endpoint and bucket that expose the share root. |
 | `s3.region` | Optional S3 region; pass it when the endpoint uses one. |
-| `s3.auth` | Add only when the S3 alternate needs credentials. It uses the same fields as `httpAuth`. |
+| `s3.auth` | Describe the S3 access policy with the same fields as `httpAuth`. Required for a protected alternate without `s3.credentialProvider`. |
 | `s3.signingId` | Optional, with `s3.auth`. Use when the endpoint requires one fixed value as both the AWS access key ID and secret access key. |
+| `s3.credentialProvider` | Optional proposed S3 credential settings. Requires `type: jwtSessionToken`, public `signingKeyId` and `signingValue`, and at least one name in `s3.identityRefs`. Cannot be combined with `s3.signingId`. |
+| `s3.identityRefs` | Names in `identities` that become alternatives in `s3-export.auth:refs`. Requires `s3.credentialProvider`. |
 | `discoveryUrl` | Optional field in either auth object. It appears in the scheme description. |
 | `requiredScopes`, `requiredRoles` | Optional fields in either auth object. List only checks the gateway or S3 service applies. |
-| `loginScopes` | Optional field in either auth object. Describe scopes a client can request to get a token; these are not endpoint checks. |
+| `loginScopes` | Optional field in either auth object. Describe scopes a client can request to get a token; these are not endpoint checks. With identity references, put request scopes in each identity's `tokenRequest.scope` instead. |
 
 The renderer adds an S3 alternate for each relative asset without an existing
 S3 alternate. Asset mappings also apply to these paths. Absolute asset URLs
@@ -223,10 +229,23 @@ do not produce new S3 alternates. With S3 metadata, the Collection includes
 the source Parquet catalog as an asset with HTTP and S3 URLs.
 
 For protected routes, `auth:refs` selects the declared scheme. Issuer,
-audience, scopes, roles, and discovery hints appear in its description;
-clients must obtain tokens separately. Issuer, discovery, and endpoint URLs
+audience, required scopes, and roles remain descriptive policy hints.
+With `httpAuth.identityRefs`, clients follow the bearer scheme's `auth:refs`
+to an OIDC identity, obtain its OAuth access token, and send
+`Authorization: Bearer <access_token>`. Each reference list contains
+alternatives. HTTP and S3 can reference the same identity or different ones.
+With `jwtSessionToken`, clients use a configured identity to obtain an OAuth
+access token, then copy it unchanged to the S3 session token. The renderer sets
+`subjectTokenType` to `urn:ietf:params:oauth:token-type:access_token`.
+It does not log in, inspect tokens, or exchange S3 credentials. Client grants,
+redirect URLs, and client authentication remain external configuration.
+Issuer, discovery, and endpoint URLs
 must use HTTP(S) without credentials, a query, or a fragment. Pass policy
 metadata only, never tokens or client secrets.
+
+The `credentialProvider` signing names and `tokenRequest` follow the
+[authentication metadata in the examples](../examples/stac/index.md#authentication).
+They are not defined by the listed Authentication v1.2.0 schema.
 
 See the [rendered STAC documents](../examples/stac/index.md) and
 [ADR-002](../architecture/0002-publish-parquet-catalogs-as-stac.md#example-platform-with-keycloak)

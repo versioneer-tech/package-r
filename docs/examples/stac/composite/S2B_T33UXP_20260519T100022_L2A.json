@@ -92,12 +92,32 @@
   "properties": {
     "auth:schemes": {
       "oauth2-token": {
+        "auth:refs": [
+          "platform-identity"
+        ],
         "description": "Issuer: https://identity.acme.com/realms/acme; Audience: example.",
         "scheme": "bearer",
         "type": "http"
       },
+      "platform-identity": {
+        "openIdConnectUrl": "https://identity.acme.com/realms/acme/.well-known/openid-configuration",
+        "tokenRequest": {
+          "client_id": "eoapi",
+          "scope": "openid s3_exports"
+        },
+        "type": "openIdConnect"
+      },
       "s3-export": {
-        "description": "S3 session token. Issuer: https://identity.acme.com/realms/acme; Audience: example; Login scopes: openid, s3_exports; Required roles: s3_composite.",
+        "auth:refs": [
+          "platform-identity"
+        ],
+        "credentialProvider": {
+          "signingKeyId": "example.s3.composite",
+          "signingValue": "example.s3.composite",
+          "subjectTokenType": "urn:ietf:params:oauth:token-type:access_token",
+          "type": "jwtSessionToken"
+        },
+        "description": "Issuer: https://identity.acme.com/realms/acme; Audience: example.",
         "type": "s3"
       }
     },

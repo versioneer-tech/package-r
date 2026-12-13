@@ -301,10 +301,15 @@ print(json.dumps({"s3": {"endpointUrl": sys.argv[1], "bucket": "public", "region
 composite_stac_metadata="$(python3 -c '
 import json, sys
 policy = {"issuerUrl": "https://identity.acme.com/realms/acme", "audience": "example"}
-print(json.dumps({"httpAuth": policy,
+print(json.dumps({"httpAuth": {**policy, "identityRefs": ["platform-identity"]},
+                  "identities": {"platform-identity": {
+                      "discoveryUrl": policy["issuerUrl"] + "/.well-known/openid-configuration",
+                      "tokenRequest": {"client_id": "eoapi", "scope": "openid s3_exports"}}},
                   "s3": {"endpointUrl": sys.argv[1], "bucket": "composite", "region": "eu-central-1",
-                         "auth": {**policy,
-                         "loginScopes": ["openid", "s3_exports"], "requiredRoles": ["s3_composite"]}}}))
+                         "auth": policy,
+                         "credentialProvider": {"type": "jwtSessionToken", "signingKeyId": "example.s3.composite",
+                                                "signingValue": "example.s3.composite"},
+                         "identityRefs": ["platform-identity"]}}))
 ' "${STAC_S3_ENDPOINT}")"
 env -i "${common_env[@]}" "${tmp_dir}/package-r" shares add \
   admin public "/${BUCKET}/public" \

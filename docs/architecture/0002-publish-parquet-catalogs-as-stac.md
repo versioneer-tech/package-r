@@ -1,7 +1,10 @@
 # ADR-002: Publish Parquet catalogs as STAC
 
-- Status: Accepted
-- Date: 2026-08-30
+> Written: 30.08.2026. Revised: 13.12.2026.
+
+## Status
+
+Accepted.
 
 ## Context
 
@@ -85,7 +88,8 @@ Protected HTTP links use a bearer scheme from the STAC
 [Authentication extension](https://github.com/stac-extensions/authentication).
 Its description gives the issuer, accepted audience, and supplied scopes,
 roles, or discovery URL. Token acquisition and Collection discovery belong
-to the deployment. The renderer does not advertise an OAuth2 flow.
+to the deployment. S3 metadata can also supply named OIDC identities with
+client request settings and the proposed `jwtSessionToken` provider.
 
 For relative assets, the [Alternate Assets extension](https://github.com/stac-extensions/alternate-assets)
 adds an S3 URL. The [Storage extension](https://github.com/stac-extensions/storage)
@@ -168,7 +172,17 @@ After the gateway rules are in place, add `composite` with this metadata:
   --stac-metadata='{
   "httpAuth": {
     "issuerUrl": "https://identity.acme.com/realms/acme",
-    "audience": "example"
+    "audience": "example",
+    "identityRefs": ["platform-identity"]
+  },
+  "identities": {
+    "platform-identity": {
+      "discoveryUrl": "https://identity.acme.com/realms/acme/.well-known/openid-configuration",
+      "tokenRequest": {
+        "client_id": "eoapi",
+        "scope": "openid s3_exports"
+      }
+    }
   },
   "s3": {
     "endpointUrl": "https://example.lab.platform.acme.com",
@@ -176,13 +190,28 @@ After the gateway rules are in place, add `composite` with this metadata:
     "region": "eu-central-1",
     "auth": {
       "issuerUrl": "https://identity.acme.com/realms/acme",
-      "audience": "example",
-      "loginScopes": ["openid", "s3_exports"],
-      "requiredRoles": ["s3_composite"]
-    }
+      "audience": "example"
+    },
+    "credentialProvider": {
+      "type": "jwtSessionToken",
+      "signingKeyId": "example.s3.composite",
+      "signingValue": "example.s3.composite"
+    },
+    "identityRefs": ["platform-identity"]
   }
 }'
 ```
+
+The platform client `eoapi` must have the shared `s3_exports` scope configured.
+The gateway accepts the resulting access token as the S3 session token.
+Both signing values are public identifiers for this export. The renderer adds
+the referenced OIDC schemes from the shared `identities` map. Both the HTTP
+bearer scheme and `s3-export` reference `platform-identity`. A client uses
+the access token in the HTTP Authorization header or as the S3 session token.
+Each transport can select multiple identities through its `identityRefs`.
+The
+[STAC examples](../examples/stac/index.md#authentication) describe
+the proposed extension fields and client requirements.
 
 The issuer is a Keycloak realm; the accepted audience is `example`. Use the
 actual issuer and policy values for each deployment. The advertised S3 endpoint
@@ -190,13 +219,11 @@ can differ from packageR's storage backend. Presigned HTTP URLs use the backend'
 endpoint, bucket, and object key. A URL for the February composite therefore
 starts with
 `https://storage.acme.com/mybucket/composite/S2B_T33UXP_20260218T100524_L2A/rgb.tif?`.
-In this example, a separate login client requests `s3_exports` to obtain the
-`s3_composite` role; the platform's login client requests `example:s3_composite`.
-These scope names are platform conventions, not Keycloak defaults. The S3
-endpoint checks the audience and role. Its clients use the OAuth access token
-as the AWS session token. Use the access key ID and secret access key required
-by that S3 gateway. Set `s3.signingId` only when it requires the same fixed
-value for both fields.
+In this example, the platform login client requests `s3_exports` for its
+assigned exports. This scope name is a platform convention, not a Keycloak
+default. The S3 endpoint enforces its token policy. Its clients use the OAuth access token
+as the AWS session token. The public signing values identify this export to
+the S3 gateway.
 
 Protected HTTP links select `oauth2-token` through `auth:refs`; protected S3
 alternates select `s3-export`. The schemes appear at the Collection root or

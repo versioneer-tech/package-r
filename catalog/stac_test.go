@@ -76,7 +76,7 @@ func TestSTACMetadataRendersS3AlternateForRelativeAsset(t *testing.T) {
 
 func TestSTACMetadataRendersPrivateS3Alternate(t *testing.T) {
 	metadata := &share.STACMetadata{
-		HTTPAuth: &share.STACAuth{IssuerURL: "https://identity.acme.com/realms/acme", Audience: "example", RequiredRoles: []string{"example"}},
+		HTTPAuth: &share.STACHTTPAuth{STACAuth: share.STACAuth{IssuerURL: "https://identity.acme.com/realms/acme", Audience: "example", RequiredRoles: []string{"example"}}},
 		S3: &share.STACS3{
 			EndpointURL: "https://example.lab.platform.acme.com", Bucket: "composite", SigningID: "example.s3.composite",
 			Auth: &share.STACAuth{
@@ -134,11 +134,11 @@ func TestSTACMetadataRendersPrivateS3Alternate(t *testing.T) {
 }
 
 func TestSTACMetadataRendersPrivateHTTPWithoutS3(t *testing.T) {
-	metadata := &share.STACMetadata{HTTPAuth: &share.STACAuth{
+	metadata := &share.STACMetadata{HTTPAuth: &share.STACHTTPAuth{STACAuth: share.STACAuth{
 		IssuerURL: "https://identity.acme.com/realms/acme", Audience: "example", RequiredRoles: []string{"example"},
 		DiscoveryURL:   "https://identity.acme.com/realms/acme/.well-known/openid-configuration",
 		RequiredScopes: []string{"exports:read"}, LoginScopes: []string{"openid", "profile"},
-	}}
+	}}}
 	entry := map[string]interface{}{
 		"type": "Feature", "stac_version": "1.1.0", "id": "composite",
 		"properties": map[string]interface{}{"datetime": "2026-02-18T10:00:00Z"},
@@ -174,6 +174,140 @@ func TestSTACMetadataRendersPrivateHTTPWithoutS3(t *testing.T) {
 		if !reflect.DeepEqual(link["auth:refs"], []string{"oauth2-token"}) {
 			t.Fatalf("missing protected Collection link: %#v", link)
 		}
+	}
+}
+
+func TestSTACMetadataRendersHTTPIdentityAlternativesWithoutS3(t *testing.T) {
+	metadata := &share.STACMetadata{
+		HTTPAuth: &share.STACHTTPAuth{
+			STACAuth:     share.STACAuth{IssuerURL: "https://identity.acme.com/realms/acme", Audience: "example"},
+			IdentityRefs: []string{"platform-identity", "other-identity"},
+		},
+		Identities: map[string]share.STACIdentity{
+			"platform-identity": {
+				DiscoveryURL: "https://identity.acme.com/realms/acme/.well-known/openid-configuration",
+				TokenRequest: share.STACTokenRequest{ClientID: "eoapi", Scope: "openid exports:read"},
+			},
+			"other-identity": {
+				DiscoveryURL: "https://identity.other.example/.well-known/openid-configuration",
+				TokenRequest: share.STACTokenRequest{ClientID: "external-client", Scope: "openid data:read"},
+			},
+		},
+	}
+	if err := share.ValidateSTACMetadata(metadata); err != nil {
+		t.Fatal(err)
+	}
+	entry := map[string]interface{}{
+		"type": "Feature", "id": "composite", "stac_version": "1.1.0",
+		"properties": map[string]interface{}{"datetime": "2026-02-18T10:00:00Z"},
+		"assets":     map[string]interface{}{"rgb": map[string]interface{}{"href": "./rgb.tif"}},
+	}
+	addItemSTACMetadata(entry, metadata, nil)
+	rewriteAssetHrefs(entry, "https://example.lab.platform.acme.com/api/public/share/composite", "/bucket/composite", nil)
+	addHTTPItemRefs(entry, "https://example.lab.platform.acme.com/api/public/share/composite", metadata)
+	schemes := entry["properties"].(map[string]interface{})["auth:schemes"].(map[string]interface{})
+	wantBearer := map[string]interface{}{
+		"type": "http", "scheme": "bearer", "auth:refs": []string{"platform-identity", "other-identity"},
+		"description": "Issuer: https://identity.acme.com/realms/acme; Audience: example.",
+	}
+	if len(schemes) != 3 || !reflect.DeepEqual(schemes["oauth2-token"], wantBearer) {
+		t.Fatalf("wrong HTTP authentication schemes: %#v", schemes)
+	}
+	for _, name := range metadata.HTTPAuth.IdentityRefs {
+		identity := schemes[name].(map[string]interface{})
+		if identity["type"] != "openIdConnect" || identity["openIdConnectUrl"] != metadata.Identities[name].DiscoveryURL ||
+			!reflect.DeepEqual(identity["tokenRequest"], map[string]interface{}{
+				"client_id": metadata.Identities[name].TokenRequest.ClientID, "scope": metadata.Identities[name].TokenRequest.Scope,
+			}) {
+			t.Fatalf("wrong token request for %s: %#v", name, identity)
+		}
+	}
+	asset := entry["assets"].(map[string]interface{})["rgb"].(map[string]interface{})
+	if !reflect.DeepEqual(asset["auth:refs"], []string{"oauth2-token"}) || asset["alternate"] != nil {
+		t.Fatalf("wrong HTTP asset authentication: %#v", asset)
+	}
+	collection := CollectionFromItems("composite", "https://example.lab.platform.acme.com/api/public/catalog/composite", "", entry, metadata, "", "")
+	if !reflect.DeepEqual(collection["auth:schemes"], schemes) {
+		t.Fatalf("Collection lost HTTP identity alternatives: %#v", collection["auth:schemes"])
+	}
+	for _, link := range collection["links"].([]map[string]interface{}) {
+		if !reflect.DeepEqual(link["auth:refs"], []string{"oauth2-token"}) {
+			t.Fatalf("wrong Collection link authentication: %#v", link)
+		}
+	}
+}
+
+func TestSTACMetadataRendersJWTIdentityAlternatives(t *testing.T) {
+	metadata := &share.STACMetadata{
+		S3: &share.STACS3{
+			EndpointURL: "https://example.lab.platform.acme.com", Bucket: "composite",
+			IdentityRefs: []string{"other-identity", "default-scopes", "platform-identity"},
+			CredentialProvider: &share.STACCredentialProvider{
+				Type: "jwtSessionToken", SigningKeyID: "example.s3.composite", SigningValue: "example.s3.composite",
+			},
+		},
+		Identities: map[string]share.STACIdentity{
+			"platform-identity": {
+				DiscoveryURL: "https://identity.acme.com/realms/acme/.well-known/openid-configuration",
+				TokenRequest: share.STACTokenRequest{ClientID: "eoapi", Scope: "openid s3_exports"},
+			},
+			"other-identity": {
+				DiscoveryURL: "https://identity.other.example/.well-known/openid-configuration",
+				TokenRequest: share.STACTokenRequest{ClientID: "external-client", Scope: "openid data:read"},
+			},
+			"default-scopes": {
+				DiscoveryURL: "https://other.example/.well-known/openid-configuration",
+				TokenRequest: share.STACTokenRequest{ClientID: "configured-client"},
+			},
+		},
+	}
+	if err := share.ValidateSTACMetadata(metadata); err != nil {
+		t.Fatal(err)
+	}
+	entry := map[string]interface{}{
+		"type": "Feature", "id": "composite", "stac_version": "1.1.0",
+		"properties": map[string]interface{}{"datetime": "2026-02-18T10:00:00Z"},
+		"assets":     map[string]interface{}{"rgb": map[string]interface{}{"href": "./rgb.tif"}},
+	}
+	addItemSTACMetadata(entry, metadata, nil)
+	wantSchemes := map[string]interface{}{
+		"s3-export": map[string]interface{}{
+			"type": "s3", "auth:refs": []string{"other-identity", "default-scopes", "platform-identity"},
+			"credentialProvider": map[string]interface{}{
+				"type": "jwtSessionToken", "signingKeyId": "example.s3.composite", "signingValue": "example.s3.composite",
+				"subjectTokenType": "urn:ietf:params:oauth:token-type:access_token",
+			},
+		},
+		"platform-identity": map[string]interface{}{
+			"type": "openIdConnect", "openIdConnectUrl": "https://identity.acme.com/realms/acme/.well-known/openid-configuration",
+			"tokenRequest": map[string]interface{}{"client_id": "eoapi", "scope": "openid s3_exports"},
+		},
+		"other-identity": map[string]interface{}{
+			"type": "openIdConnect", "openIdConnectUrl": "https://identity.other.example/.well-known/openid-configuration",
+			"tokenRequest": map[string]interface{}{"client_id": "external-client", "scope": "openid data:read"},
+		},
+		"default-scopes": map[string]interface{}{
+			"type": "openIdConnect", "openIdConnectUrl": "https://other.example/.well-known/openid-configuration",
+			"tokenRequest": map[string]interface{}{"client_id": "configured-client"},
+		},
+	}
+	if got := entry["properties"].(map[string]interface{})["auth:schemes"]; !reflect.DeepEqual(got, wantSchemes) {
+		t.Fatalf("wrong Item authentication alternatives: %#v", got)
+	}
+	rgb := entry["assets"].(map[string]interface{})["rgb"].(map[string]interface{})
+	s3 := rgb["alternate"].(map[string]interface{})["s3"].(map[string]interface{})
+	if !reflect.DeepEqual(s3["auth:refs"], []string{"s3-export"}) || rgb["auth:refs"] != nil {
+		t.Fatalf("wrong asset authentication: %#v", rgb)
+	}
+	collection := CollectionFromItems("composite", "https://example.lab.platform.acme.com/api/public/catalog/composite", "", entry, metadata,
+		"https://example.lab.platform.acme.com/api/public/share/composite", "catalog.parquet")
+	if !reflect.DeepEqual(collection["auth:schemes"], wantSchemes) {
+		t.Fatalf("wrong Collection authentication alternatives: %#v", collection["auth:schemes"])
+	}
+	catalog := collection["assets"].(map[string]interface{})["catalog"].(map[string]interface{})
+	s3Catalog := catalog["alternate"].(map[string]interface{})["s3"].(map[string]interface{})
+	if !reflect.DeepEqual(s3Catalog["auth:refs"], []string{"s3-export"}) || catalog["auth:refs"] != nil {
+		t.Fatalf("wrong catalog authentication: %#v", catalog)
 	}
 }
 
@@ -216,9 +350,9 @@ func TestExternalAssetItemKeepsShareCollection(t *testing.T) {
 		AssetsURL:       "https://example.lab.platform.acme.com/api/public/share/export",
 		CatalogEndpoint: "https://example.lab.platform.acme.com/api/public/catalog/export/",
 		CollectionID:    "export",
-		STAC: &share.STACMetadata{HTTPAuth: &share.STACAuth{
+		STAC: &share.STACMetadata{HTTPAuth: &share.STACHTTPAuth{STACAuth: share.STACAuth{
 			IssuerURL: "https://identity.acme.com/realms/acme", Audience: "example",
-		}},
+		}}},
 	})
 	links := entry["links"].([]map[string]interface{})
 	if len(links) != 1 || links[0]["rel"] != "collection" || links[0]["href"] != "https://example.lab.platform.acme.com/api/public/catalog/export" {
