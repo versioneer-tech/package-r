@@ -192,6 +192,7 @@ import pyarrow.parquet as pq
 for row in pq.read_table(sys.argv[1], columns=["assets"]).to_pylist():
     for asset in row["assets"].values():
         if asset and asset.get("href"):
+            assert not any(key.startswith("storage:") for key in asset), asset["href"]
             href = asset["href"]
             url = urlsplit(href)
             assert not (url.scheme or url.netloc or url.query or url.fragment)
@@ -680,6 +681,7 @@ done
 
 log "Checking checked-in STAC examples"
 python3 - "${tmp_dir}" "${REPO_ROOT}" "${package_r_url}" <<'PY'
+from difflib import unified_diff
 import json
 import sys
 from pathlib import Path
@@ -702,7 +704,14 @@ for name in ("public", "composite"):
     for source, filename in sources:
         content = source.read_text(encoding="utf-8")
         content = content.replace(package_r_url, "https://example.lab.platform.acme.com")
-        assert json.loads(content) == expected[filename], examples / name / filename
+        actual = json.loads(content)
+        if actual != expected[filename]:
+            difference = unified_diff(
+                json.dumps(expected[filename], indent=2, sort_keys=True).splitlines(keepends=True),
+                json.dumps(actual, indent=2, sort_keys=True).splitlines(keepends=True),
+                fromfile=str(examples / name / filename), tofile=str(source),
+            )
+            raise AssertionError("".join(difference))
 PY
 
 log "Checking Prometheus metrics"

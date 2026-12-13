@@ -67,6 +67,11 @@ def matching_asset(item, candidate_keys: tuple[str, ...]):
     return None, None
 
 
+def local_asset_metadata(asset: dict):
+    # Source storage settings do not apply to the local copy.
+    return {key: value for key, value in asset.items() if not key.startswith("storage:")}
+
+
 def clipped_window(dataset: rasterio.DatasetReader) -> Window:
     bounds = transform_bounds("EPSG:4326", dataset.crs, *VIENNA_BBOX, densify_pts=21)
     window = from_bounds(*bounds, transform=dataset.transform)
@@ -367,7 +372,7 @@ def main():
                 if item_bounds is None:
                     item_bounds = bounds
 
-                asset_dict = item_dict["assets"][source_key].copy()
+                asset_dict = local_asset_metadata(item_dict["assets"][source_key])
                 asset_dict.update(projection)
                 asset_dict["href"] = destination.relative_to(OUTPUT_DIR).as_posix()
                 asset_dict["type"] = (
@@ -395,7 +400,7 @@ def main():
                 print(f"  Downloading {source_key} -> {destination.name}")
                 download_file(session, asset.href, destination)
 
-                asset_dict = item_dict["assets"][source_key].copy()
+                asset_dict = local_asset_metadata(item_dict["assets"][source_key])
                 asset_dict["href"] = destination.relative_to(OUTPUT_DIR).as_posix()
                 local_assets[target_key] = asset_dict
 
