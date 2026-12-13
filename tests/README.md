@@ -75,13 +75,26 @@ It checks:
 
 - user, settings, sign-up, and share-management APIs are unavailable
 - the share list exposes safe links within the user's scope
-- service-root and bucket listings work with an explicit bucket catalog
+- service-root and bucket listings work without a configured bucket list
 - create, copy, rename, delete, and presigned reads work through rclone VFS
 - TUS uploads can resume and abort, and use `HEAD` for offsets
 - public shares support passwords, temporary tokens, and presigned URLs
-- catalog routes return valid STAC Collections, Items, and mapped assets
+- the public and composite exports each contain three Items; public Items
+  omit `rgb.tif`, while protected composite Items sign URLs for their own
+  storage paths and return the expected file bytes
+- catalog routes return valid STAC Collections and Items with mapped assets,
+  Storage, Alternate Assets, and authentication metadata where configured
 - metrics omit object paths
 - generated homes permit access to the owner's files and deny sibling homes
+
+The harness uses share passwords to protect the composite and OIDC-only test
+shares. It checks authentication metadata without a Keycloak gateway and does
+not verify the example platform's token or S3 access rules.
+
+The `public` and `composite` exports use separate temporary directories and
+filtered catalogs. Both are derived from the full Vienna fixture; the browser
+and VS Code demo share keeps all fixture assets, including RGB. The
+[saved STAC examples](../docs/examples/stac/index.md) show the separate exports.
 
 ### Browser tests
 
@@ -105,8 +118,8 @@ PACKAGE_R_PORT=18888 PLAYWRIGHT_FRONTEND_PORT=15173 make test-frontend
 
 Screenshot tests maintain the images used by the documentation. CI uses
 Playwright's pinned Ubuntu 24.04 (`noble`) container. Use the same container
-to compare or update these images. On other operating systems, the
-screenshot tests are skipped with a warning; the other browser tests still run.
+to compare or update these images. On other hosts, the image comparisons are
+skipped with a warning; the same cases still check the application behavior.
 Follow
 Playwright's [rendering environment guidance](https://playwright.dev/docs/test-snapshots)
 for consistent comparisons. After an intended visual change, update the images
@@ -125,24 +138,9 @@ follow the [VS Code setup](../README.md#vs-code).
 
 ### Select checks for a change
 
-Use the PR base commit, or the target branch for other changes:
-
-```bash
-python3 scripts/ci-checks.py --base main
-```
-
-Without `--head`, this includes committed, staged, unstaged, and untracked
-changes. Empty or unavailable comparisons select full checks.
-
-For `docs_only=true`, run `make lint-files test-tooling docs`. Otherwise,
-also run `make test` and the applicable lint, build, and security checks.
-CI uses the same selector. Manual CI runs and release calls use the full suite.
-Browser screenshot baselines, Markdown test fixtures, and frontend assets
-require full checks.
-
-Lint, documentation, build, and vulnerability checks have separate Make targets.
-See [release security checks](../SECURITY.md#release-checks) for `make vulncheck`
-and Trivy.
+Follow the [local CI sequence](../SECURITY.md#run-checks-locally) to select and
+run checks. It covers the shared selector, documentation-only changes,
+builds, and security scans.
 
 ## Performance (load tests)
 

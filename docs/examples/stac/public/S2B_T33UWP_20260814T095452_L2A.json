@@ -1,0 +1,540 @@
+{
+  "assets": {
+    "blue": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/S2B_T33UWP_20260814T095452_L2A/blue.tif",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "eo:bands": [
+        {
+          "center_wavelength": 0.49,
+          "common_name": "blue",
+          "full_width_half_max": 0.098,
+          "name": "B02"
+        }
+      ],
+      "file:checksum": "122086a448f91959833282bbbea1b1340aa47eecd8ddf0a8df62bf045600d4c9eae2",
+      "file:size": 99546333,
+      "gsd": 10,
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UWP_20260814T095452_L2A/blue.tif?presign&followRedirect",
+      "proj:code": "EPSG:32633",
+      "proj:shape": [
+        2387,
+        2231
+      ],
+      "proj:transform": [
+        10,
+        0,
+        587470,
+        0,
+        -10,
+        5353080
+      ],
+      "raster:bands": [
+        {
+          "data_type": "uint16",
+          "nodata": 0,
+          "offset": -0.1,
+          "scale": 0.0001,
+          "spatial_resolution": 10
+        }
+      ],
+      "roles": [
+        "data",
+        "reflectance"
+      ],
+      "title": "Blue - 10m",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized"
+    },
+    "cloud": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/S2B_T33UWP_20260814T095452_L2A/cloud.tif",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "file:checksum": "12208b8c95aa9aadfbd59bf9a6728c14ea58d65c09be7142490c269706aca1b691d9",
+      "file:size": 295794,
+      "gsd": 20,
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UWP_20260814T095452_L2A/cloud.tif?presign&followRedirect",
+      "proj:code": "EPSG:32633",
+      "proj:shape": [
+        1194,
+        1116
+      ],
+      "proj:transform": [
+        20,
+        0,
+        587460,
+        0,
+        -20,
+        5353080
+      ],
+      "raster:bands": [
+        {
+          "data_type": "uint8",
+          "nodata": 0,
+          "spatial_resolution": 20
+        }
+      ],
+      "roles": [
+        "data",
+        "cloud"
+      ],
+      "title": "Cloud Probabilities",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized"
+    },
+    "granule_metadata": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/S2B_T33UWP_20260814T095452_L2A/granule_metadata.xml",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "file:checksum": "12206550775d7973b05a12dcb5220627be6e186387a9d317ee3eaee1629d0d7755a0",
+      "file:size": 281829,
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UWP_20260814T095452_L2A/granule_metadata.xml?presign&followRedirect",
+      "roles": [
+        "metadata"
+      ],
+      "type": "application/xml"
+    },
+    "green": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/S2B_T33UWP_20260814T095452_L2A/green.tif",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "eo:bands": [
+        {
+          "center_wavelength": 0.56,
+          "common_name": "green",
+          "full_width_half_max": 0.045,
+          "name": "B03"
+        }
+      ],
+      "file:checksum": "122036e49a6092a60bfc42412b35a9e62ca66558eba934d8beb904413a1f1ff98219",
+      "file:size": 102448132,
+      "gsd": 10,
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UWP_20260814T095452_L2A/green.tif?presign&followRedirect",
+      "proj:code": "EPSG:32633",
+      "proj:shape": [
+        2387,
+        2231
+      ],
+      "proj:transform": [
+        10,
+        0,
+        587470,
+        0,
+        -10,
+        5353080
+      ],
+      "raster:bands": [
+        {
+          "data_type": "uint16",
+          "nodata": 0,
+          "offset": -0.1,
+          "scale": 0.0001,
+          "spatial_resolution": 10
+        }
+      ],
+      "roles": [
+        "data",
+        "reflectance"
+      ],
+      "title": "Green - 10m",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized"
+    },
+    "nir": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/S2B_T33UWP_20260814T095452_L2A/nir.tif",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "eo:bands": [
+        {
+          "center_wavelength": 0.842,
+          "common_name": "nir",
+          "full_width_half_max": 0.145,
+          "name": "B08"
+        }
+      ],
+      "file:checksum": "12208604ab496f1c220a1715ee261cf50abebbf1b5f14dba46dcff128872bdf4ebdb",
+      "file:size": 110128589,
+      "gsd": 10,
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UWP_20260814T095452_L2A/nir.tif?presign&followRedirect",
+      "proj:code": "EPSG:32633",
+      "proj:shape": [
+        2387,
+        2231
+      ],
+      "proj:transform": [
+        10,
+        0,
+        587470,
+        0,
+        -10,
+        5353080
+      ],
+      "raster:bands": [
+        {
+          "data_type": "uint16",
+          "nodata": 0,
+          "offset": -0.1,
+          "scale": 0.0001,
+          "spatial_resolution": 10
+        }
+      ],
+      "roles": [
+        "data",
+        "reflectance"
+      ],
+      "title": "NIR 1 - 10m",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized"
+    },
+    "overview": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/S2B_T33UWP_20260814T095452_L2A/overview.tif",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "eo:bands": [
+        {
+          "center_wavelength": 0.665,
+          "common_name": "red",
+          "full_width_half_max": 0.038,
+          "name": "B04"
+        },
+        {
+          "center_wavelength": 0.56,
+          "common_name": "green",
+          "full_width_half_max": 0.045,
+          "name": "B03"
+        },
+        {
+          "center_wavelength": 0.49,
+          "common_name": "blue",
+          "full_width_half_max": 0.098,
+          "name": "B02"
+        }
+      ],
+      "file:checksum": "1220a53d63dd74f5a53c4c21d219175aa561ad819d838b83e2f4de31daf78257f354",
+      "file:size": 156012832,
+      "gsd": 10,
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UWP_20260814T095452_L2A/overview.tif?presign&followRedirect",
+      "proj:code": "EPSG:32633",
+      "proj:shape": [
+        2387,
+        2231
+      ],
+      "proj:transform": [
+        10,
+        0,
+        587470,
+        0,
+        -10,
+        5353080
+      ],
+      "raster:bands": [
+        {
+          "data_type": "uint8",
+          "nodata": 0,
+          "spatial_resolution": 10
+        },
+        {
+          "data_type": "uint8",
+          "nodata": 0,
+          "spatial_resolution": 10
+        },
+        {
+          "data_type": "uint8",
+          "nodata": 0,
+          "spatial_resolution": 10
+        }
+      ],
+      "roles": [
+        "visual"
+      ],
+      "title": "True color image",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized"
+    },
+    "product_metadata": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/S2B_T33UWP_20260814T095452_L2A/product_metadata.xml",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "file:checksum": "1220eb56f279ff4016eb82e17dd441b9e6f43c2f1169c35b522a28dc768b85075485",
+      "file:size": 55201,
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UWP_20260814T095452_L2A/product_metadata.xml?presign&followRedirect",
+      "roles": [
+        "metadata"
+      ],
+      "type": "application/xml"
+    },
+    "red": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/S2B_T33UWP_20260814T095452_L2A/red.tif",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "eo:bands": [
+        {
+          "center_wavelength": 0.665,
+          "common_name": "red",
+          "full_width_half_max": 0.038,
+          "name": "B04"
+        }
+      ],
+      "file:checksum": "1220acb9cf66d8eb2fe7b0f74e7dbaac39af5ec3c4e37306a658bceeea291116285e",
+      "file:size": 104243445,
+      "gsd": 10,
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UWP_20260814T095452_L2A/red.tif?presign&followRedirect",
+      "proj:code": "EPSG:32633",
+      "proj:shape": [
+        2387,
+        2231
+      ],
+      "proj:transform": [
+        10,
+        0,
+        587470,
+        0,
+        -10,
+        5353080
+      ],
+      "raster:bands": [
+        {
+          "data_type": "uint16",
+          "nodata": 0,
+          "offset": -0.1,
+          "scale": 0.0001,
+          "spatial_resolution": 10
+        }
+      ],
+      "roles": [
+        "data",
+        "reflectance"
+      ],
+      "title": "Red - 10m",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized"
+    },
+    "snow": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/S2B_T33UWP_20260814T095452_L2A/snow.tif",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "file:checksum": "12207a363c4e971d0b9f4127bd704f76deb50906e114ebee1b7fbbcd466fd3a0dd15",
+      "file:size": 53931,
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UWP_20260814T095452_L2A/snow.tif?presign&followRedirect",
+      "proj:code": "EPSG:32633",
+      "proj:shape": [
+        1194,
+        1116
+      ],
+      "proj:transform": [
+        20,
+        0,
+        587460,
+        0,
+        -20,
+        5353080
+      ],
+      "raster:bands": [
+        {
+          "data_type": "uint8",
+          "nodata": 0,
+          "spatial_resolution": 20
+        }
+      ],
+      "roles": [
+        "data",
+        "snow-ice"
+      ],
+      "title": "Snow Probabilities",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized"
+    },
+    "tileinfo_metadata": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/S2B_T33UWP_20260814T095452_L2A/tileinfo_metadata.json",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "file:checksum": "12202866922dc1fb59af23fc71e582f7049f546d31e83deeaf3b3ac94eab8a2e7786",
+      "file:size": 1518,
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UWP_20260814T095452_L2A/tileinfo_metadata.json?presign&followRedirect",
+      "roles": [
+        "metadata"
+      ],
+      "type": "application/json"
+    },
+    "vienna_boundary": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/vienna-boundary.geojson",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "description": "City of Vienna Open Government Data, CC BY 4.0",
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/vienna-boundary.geojson?presign&followRedirect",
+      "roles": [
+        "metadata"
+      ],
+      "title": "Vienna administrative boundary",
+      "type": "application/geo+json"
+    }
+  },
+  "bbox": [
+    16.17510305462538,
+    48.10668751736761,
+    16.480910099625905,
+    48.32485172090121
+  ],
+  "collection": "public",
+  "geometry": {
+    "coordinates": [
+      [
+        [
+          16.17510305462538,
+          48.10668751736761
+        ],
+        [
+          16.480910099625905,
+          48.10668751736761
+        ],
+        [
+          16.480910099625905,
+          48.32485172090121
+        ],
+        [
+          16.17510305462538,
+          48.32485172090121
+        ],
+        [
+          16.17510305462538,
+          48.10668751736761
+        ]
+      ]
+    ],
+    "type": "Polygon"
+  },
+  "id": "S2B_T33UWP_20260814T095452_L2A",
+  "links": [
+    {
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/public/S2B_T33UWP_20260814T095452_L2A/",
+      "rel": "self",
+      "type": "application/geo+json"
+    },
+    {
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/public",
+      "rel": "collection",
+      "type": "application/json"
+    }
+  ],
+  "properties": {
+    "collection": "sentinel-2-c1-l2a",
+    "constellation": "sentinel-2",
+    "created": "2026-08-14T14:56:34.332Z",
+    "datetime": "2026-08-14T09:57:19.897Z",
+    "earthsearch:payload_id": "roda-sentinel-2-c1-l2a/workflow-sentinel-2-c1-l2a-to-stac/441eca662be809bb74693ee51bf91721",
+    "eo:cloud_cover": 0.001907,
+    "grid:code": "MGRS-33UWP",
+    "instruments": [
+      "msi"
+    ],
+    "mgrs:grid_square": "WP",
+    "mgrs:latitude_band": "U",
+    "mgrs:utm_zone": 33,
+    "platform": "sentinel-2b",
+    "processing:software": {
+      "sentinel-2-c1-l2a-to-stac": "v2025.06.17"
+    },
+    "proj:centroid": {
+      "lat": 48.21062,
+      "lon": 16.14435
+    },
+    "proj:code": "EPSG:32633",
+    "s2:cloud_shadow_percentage": 0,
+    "s2:datastrip_id": "S2B_OPER_MSI_L2A_DS_2BPS_20260814T134634_S20260814T095452_N05.12",
+    "s2:datatake_id": "GS2B_20260814T095029_049297_N05.12",
+    "s2:datatake_type": "INS-NOBS",
+    "s2:degraded_msi_data_percentage": 0.0004,
+    "s2:generation_time": "2026-08-14T13:46:34.000000Z",
+    "s2:high_proba_clouds_percentage": 0.000299,
+    "s2:medium_proba_clouds_percentage": 0.000202,
+    "s2:nodata_pixel_percentage": 55.634171,
+    "s2:not_vegetated_percentage": 41.320795,
+    "s2:processing_baseline": "05.12",
+    "s2:product_type": "S2MSI2A",
+    "s2:product_uri": "S2B_MSIL2A_20260814T095029_N0512_R079_T33UWP_20260814T134634.SAFE",
+    "s2:reflectance_conversion_factor": 0.973410903466469,
+    "s2:saturated_defective_pixel_percentage": 0,
+    "s2:snow_ice_percentage": 0,
+    "s2:thin_cirrus_percentage": 0.001406,
+    "s2:tile_id": "S2B_OPER_MSI_L2A_TL_2BPS_20260814T134634_A049297_T33UWP_N05.12",
+    "s2:unclassified_percentage": 0.043748,
+    "s2:vegetation_percentage": 57.963485,
+    "s2:water_percentage": 0.587134,
+    "storage:schemes": {
+      "s3-export": {
+        "bucket": "public",
+        "platform": "https://example.lab.platform.acme.com",
+        "region": "eu-central-1",
+        "type": "custom-s3"
+      }
+    },
+    "updated": "2026-08-14T14:56:34.332Z",
+    "view:azimuth": 104.97087353174838,
+    "view:incidence_angle": 9.882189962481446,
+    "view:sun_azimuth": 153.122194832005,
+    "view:sun_elevation": 53.5133592910315
+  },
+  "stac_extensions": [
+    "https://stac-extensions.github.io/eo/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/grid/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/mgrs/v1.0.0/schema.json",
+    "https://stac-extensions.github.io/processing/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/projection/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/sentinel-2/v1.0.0/schema.json",
+    "https://stac-extensions.github.io/view/v1.0.0/schema.json",
+    "https://stac-extensions.github.io/storage/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/alternate-assets/v1.2.0/schema.json"
+  ],
+  "stac_version": "1.1.0",
+  "type": "Feature"
+}

@@ -26,8 +26,32 @@ func TestSharesAddKeepsCatalogEmptyByDefault(t *testing.T) {
 	if len(link.AssetMappings) != 0 {
 		t.Fatalf("expected no asset mappings, got %#v", link.AssetMappings)
 	}
+	if link.STAC != nil {
+		t.Fatalf("expected no STAC metadata, got %#v", link.STAC)
+	}
 	if link.PasswordHash != "" || link.Token != "" {
 		t.Fatal("expected an unprotected share")
+	}
+}
+
+func TestSharesAddAllowsSamePath(t *testing.T) {
+	dbPath, configPath, rootPath := newConfigTestDB(t)
+
+	runPackageRCommand(t, "--config", configPath, "--database", dbPath, "config", "init", "--root", rootPath)
+	runPackageRCommand(t, "--config", configPath, "--database", dbPath, "users", "add", "admin", "my-password")
+	for _, hash := range []string{"public", "composite"} {
+		runPackageRCommand(t, "--config", configPath, "--database", dbPath, "shares", "add", "admin", hash, "/files")
+	}
+
+	store := openTestStorage(t, dbPath)
+	for _, hash := range []string{"public", "composite"} {
+		link, err := store.Share.GetByHash(hash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if link.Path != "/files" || link.Expire != 0 {
+			t.Fatalf("expected a permanent share at /files, got %#v", link)
+		}
 	}
 }
 
@@ -46,6 +70,7 @@ func TestSharesAddStoresOptionalConfiguration(t *testing.T) {
 		"--expiration", "30d",
 		"--catalog-name", "catalogs/items.parquet",
 		"--asset-mappings", `[{"from":"s3://data/","to":"."}]`,
+		"--stac-metadata", `{"httpAuth":{"issuerUrl":"https://identity.acme.com/realms/acme","audience":"example","requiredRoles":["example"]},"s3":{"endpointUrl":"https://example.lab.platform.acme.com","bucket":"export","region":"eu-central-1","signingId":"example.s3.export","auth":{"issuerUrl":"https://identity.acme.com/realms/acme","audience":"example","loginScopes":["openid","s3_exports"],"requiredRoles":["s3_export"]}}}`,
 	)
 
 	link, err := openTestStorage(t, dbPath).Share.GetByHash("my-share")
@@ -69,5 +94,36 @@ func TestSharesAddStoresOptionalConfiguration(t *testing.T) {
 	}
 	if len(link.AssetMappings) != 1 || link.AssetMappings[0].From != "s3://data/" || link.AssetMappings[0].To != "." {
 		t.Fatalf("unexpected catalog asset mappings: %#v", link.AssetMappings)
+	}
+	if link.STAC == nil || link.STAC.HTTPAuth == nil || link.STAC.S3 == nil ||
+		link.STAC.HTTPAuth.Audience != "example" || link.STAC.S3.Bucket != "export" ||
+		link.STAC.S3.Auth == nil || len(link.STAC.S3.Auth.LoginScopes) != 2 {
+		t.Fatalf("STAC metadata was not saved: %#v", link.STAC)
+	}
+}
+
+func TestSharesAddUpdatesSTACMetadata(t *testing.T) {
+	dbPath, configPath, rootPath := newConfigTestDB(t)
+	runPackageRCommand(t, "--config", configPath, "--database", dbPath, "config", "init", "--root", rootPath)
+	runPackageRCommand(t, "--config", configPath, "--database", dbPath, "users", "add", "admin", "my-password")
+	runPackageRCommand(t,
+		"--config", configPath, "--database", dbPath,
+		"shares", "add", "admin", "my-share", "/files",
+		"--catalog-name", "catalog.parquet",
+		"--stac-metadata", `{"httpAuth":{"issuerUrl":"https://identity.acme.com/realms/acme","audience":"example"},"s3":{"endpointUrl":"https://example.lab.platform.acme.com","bucket":"composite","signingId":"example.s3.composite","auth":{"issuerUrl":"https://identity.acme.com/realms/acme","audience":"example"}}}`,
+	)
+	runPackageRCommand(t,
+		"--config", configPath, "--database", dbPath,
+		"shares", "add", "admin", "my-share", "/files",
+		"--catalog-name", "catalog.parquet",
+		"--stac-metadata", `{"s3":{"endpointUrl":"https://example.lab.platform.acme.com","bucket":"public"}}`,
+	)
+	link, err := openTestStorage(t, dbPath).Share.GetByHash("my-share")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if link.CatalogURL != "/files/catalog.parquet" || link.STAC == nil || link.STAC.S3 == nil ||
+		link.STAC.S3.Bucket != "public" || link.STAC.HTTPAuth != nil || link.STAC.S3.Auth != nil {
+		t.Fatalf("updated share kept stale STAC metadata: %#v", link)
 	}
 }

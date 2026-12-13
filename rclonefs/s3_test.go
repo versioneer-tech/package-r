@@ -44,7 +44,7 @@ func TestNewS3UsesProgrammaticConfiguration(t *testing.T) {
 		AccessKeyID:     "access",
 		SecretAccessKey: "secret",
 		Endpoint:        "http://127.0.0.1:1",
-		Region:          "us-east-1",
+		Region:          "eu-central-1",
 		Bucket:          "bucket",
 	})
 	if err != nil {
@@ -76,7 +76,7 @@ func TestNewS3UsesAmbientCredentialChain(t *testing.T) {
 
 	fileSystem, err := NewS3(context.Background(), "my-ambient", &objectstorage.Config{
 		Endpoint: "http://127.0.0.1:1",
-		Region:   "us-east-1",
+		Region:   "eu-central-1",
 		Bucket:   "bucket",
 	})
 	if err != nil {
@@ -131,7 +131,7 @@ func TestManagerReusesConfigurationAndSeparatesRotation(t *testing.T) {
 	t.Setenv("AWS_ACCESS_KEY_ID", "access")
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "secret")
 	t.Setenv("AWS_ENDPOINT_URL", "http://127.0.0.1:1")
-	t.Setenv("AWS_REGION", "us-east-1")
+	t.Setenv("AWS_REGION", "eu-central-1")
 	manager := NewManager(context.Background(), "bucket")
 	first, err := manager.FileSystem()
 	if err != nil {
@@ -167,7 +167,7 @@ func TestManagerUsesConfiguredRootInsteadOfUserOrProcessRoot(t *testing.T) {
 	t.Setenv("AWS_ACCESS_KEY_ID", "access")
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "secret")
 	t.Setenv("AWS_ENDPOINT_URL", "http://127.0.0.1:1")
-	t.Setenv("AWS_REGION", "us-east-1")
+	t.Setenv("AWS_REGION", "eu-central-1")
 	manager := NewManager(context.Background(), "configured-bucket")
 	t.Cleanup(func() { _ = manager.Close() })
 
@@ -199,7 +199,7 @@ func TestManagerBuildsConfiguredBucketCatalog(t *testing.T) {
 	t.Setenv("AWS_ACCESS_KEY_ID", "access")
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "secret")
 	t.Setenv("AWS_ENDPOINT_URL", "http://127.0.0.1:1")
-	t.Setenv("AWS_REGION", "us-east-1")
+	t.Setenv("AWS_REGION", "eu-central-1")
 
 	manager := NewManager(context.Background(), "/", "test-data,test-archive")
 	t.Cleanup(func() { _ = manager.Close() })

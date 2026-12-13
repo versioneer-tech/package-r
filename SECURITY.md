@@ -10,6 +10,19 @@ Send reports to `oss@versioneer.at`. Do not open a public issue. Include the
 affected version, expected and actual behavior, reproduction steps, and impact.
 Do not include credentials, tokens, presigned URLs, or private data.
 
+## Share access
+
+Share and catalog routes do not need a packageR session token. A share password
+adds a separate check. For a share protected by the platform, the gateway must protect
+the browser, catalog, and asset routes and prevent direct access to packageR
+that bypasses it. STAC authentication metadata only describes these rules.
+S3 access requires its own policy. A presigned URL permits reads until it
+expires, without another packageR or gateway login check.
+
+Keep private files outside every anonymous shared tree. Omitting an asset
+from a catalog does not restrict file access. See the
+[public and composite example](docs/architecture/0002-publish-parquet-catalogs-as-stac.md#example-platform-with-keycloak).
+
 ## Release checks
 
 The release workflow tests and scans saved artifacts before publication.

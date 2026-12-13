@@ -4,8 +4,9 @@ Available actions depend on your permissions.
 
 ## Sign in
 
-Use the account supplied by your operator. Some deployments use single
-sign-on through a reverse proxy.
+Operational deployments are expected to use a reverse proxy for authentication.
+For development and demos, local user accounts can also be created during
+initial setup.
 
 ## Browse storage
 

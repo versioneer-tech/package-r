@@ -50,16 +50,15 @@ onBeforeUnmount(() => {
 const initVideoPlayer = async () => {
   try {
     const lang = document.documentElement.lang;
-    const languagePack = await (
-      languageImports[lang] || languageImports.en
-    )?.();
-    videojs.addLanguage("videoPlayerLocal", languagePack.default);
+    const language = Object.hasOwn(languageImports, lang) ? lang : "en";
+    const languagePack = await languageImports[language]();
+    videojs.addLanguage(language, languagePack.default);
     sourceType.value = "";
 
     sourceType.value = getSourceType(source.value);
 
     const srcOpt = { sources: { src: props.source, type: sourceType.value } };
-    const langOpt = { language: "videoPlayerLocal" };
+    const langOpt = { language };
     const playbackRatesOpt = { playbackRates: [0.5, 1, 1.5, 2, 2.5, 3] };
     const options = getOptions(
       props.options,

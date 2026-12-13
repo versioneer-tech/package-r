@@ -1,9 +1,20 @@
 package share
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestShareHashAcceptsExportNameLength(t *testing.T) {
+	name := "a" + strings.Repeat("b", 38) + "c"
+	if _, err := NewLink(&CreateBody{Hash: name}, LinkOptions{Path: "/bucket"}); err != nil {
+		t.Fatalf("40-character export name was rejected: %v", err)
+	}
+	if _, err := NewLink(&CreateBody{Hash: name + "d"}, LinkOptions{Path: "/bucket"}); err == nil {
+		t.Fatal("41-character export name was accepted")
+	}
+}
 
 func TestCompactExpiration(t *testing.T) {
 	now := time.Date(2026, time.January, 15, 10, 30, 0, 0, time.UTC)

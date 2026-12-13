@@ -15,6 +15,7 @@ readonly SHARE_PASSWORD=my-password
 readonly DATASET=vienna-s2l2a-26
 readonly ITEM_ID=S2B_T33UXP_20260218T100524_L2A
 readonly CATALOG_PATH="${DATASET}/${DATASET}.parquet"
+readonly STAC_S3_ENDPOINT=https://example.lab.platform.acme.com
 readonly ASSET_MAPPINGS="[{\"from\":\"${ITEM_ID}/\",\"to\":\"mapped-assets/${ITEM_ID}\"}]"
 readonly CURL_CONNECT_TIMEOUT_SECONDS=2
 readonly CURL_MAX_TIME_SECONDS=30
@@ -182,12 +183,59 @@ if [[ ! -f "${FIXTURE_DIR}/${CATALOG_PATH}" || \
   exit 1
 fi
 
+python3 - "${FIXTURE_DIR}/${CATALOG_PATH}" <<'PY'
+import sys
+from urllib.parse import urlsplit
+
+import pyarrow.parquet as pq
+
+for row in pq.read_table(sys.argv[1], columns=["assets"]).to_pylist():
+    for asset in row["assets"].values():
+        if asset and asset.get("href"):
+            href = asset["href"]
+            url = urlsplit(href)
+            assert not (url.scheme or url.netloc or url.query or url.fragment)
+            assert not href.startswith("/") and ".." not in url.path.split("/")
+PY
+
 tmp_dir="$(mktemp -d)"
 mkdir -p "${tmp_dir}/home" "${tmp_dir}/rclone/${BUCKET}"
 cp -R "${FIXTURE_DIR}/." "${tmp_dir}/rclone/${BUCKET}/"
 mkdir -p "${tmp_dir}/rclone/${BUCKET}/${DATASET}/mapped-assets/${ITEM_ID}"
 cp "${FIXTURE_DIR}/${DATASET}/${ITEM_ID}/overview.tif" \
   "${tmp_dir}/rclone/${BUCKET}/${DATASET}/mapped-assets/${ITEM_ID}/overview.tif"
+python3 - "${FIXTURE_DIR}/${DATASET}" "${tmp_dir}/rclone/${BUCKET}" <<'PY'
+import shutil
+import sys
+from pathlib import Path
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+source_root, storage_root = map(Path, sys.argv[1:])
+source_catalog = source_root / (source_root.name + ".parquet")
+catalog = pq.read_table(source_catalog)
+assets = catalog.column("assets").combine_chunks()
+public_root = storage_root / "public"
+composite_root = storage_root / "composite"
+shutil.copytree(
+    source_root, public_root,
+    ignore=shutil.ignore_patterns("rgb.tif", source_catalog.name),
+)
+for row in catalog.select(["assets"]).to_pylist():
+    relative_path = row["assets"]["rgb"]["href"]
+    destination = composite_root / relative_path
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source_root / relative_path, destination)
+
+for export_root, include_rgb in ((public_root, False), (composite_root, True)):
+    fields = [field for field in assets.type if (field.name == "rgb") == include_rgb]
+    export_assets = pa.StructArray.from_arrays(
+        [assets.field(field.name) for field in fields], fields=fields,
+    )
+    export_catalog = catalog.set_column(catalog.schema.get_field_index("assets"), "assets", export_assets)
+    pq.write_table(export_catalog, export_root / "catalog.parquet")
+PY
 
 start_rclone
 
@@ -209,12 +257,12 @@ common_env=(
   "RCLONE_CONFIG=/dev/null"
   "PACKAGE_R_DATABASE=${tmp_dir}/package-r.db"
   "PACKAGE_R_ROOT=/"
-  "PACKAGE_R_BUCKETS=${BUCKET}"
+  "PACKAGE_R_BUCKETS="
   "PACKAGE_R_PORT=${package_r_port}"
   "AWS_ACCESS_KEY_ID=${ACCESS_KEY_ID}"
   "AWS_SECRET_ACCESS_KEY=${SECRET_ACCESS_KEY}"
   "AWS_ENDPOINT_URL=${rclone_url}"
-  "AWS_REGION=us-east-1"
+  "AWS_REGION=eu-central-1"
 )
 
 log "Preparing the packageR database"
@@ -245,6 +293,37 @@ env -i "${common_env[@]}" "${tmp_dir}/package-r" shares add \
   --catalog-name="${DATASET}.parquet" \
   --asset-mappings="${ASSET_MAPPINGS}" \
   >>"${tmp_dir}/init.log" 2>&1
+public_stac_metadata="$(python3 -c '
+import json, sys
+print(json.dumps({"s3": {"endpointUrl": sys.argv[1], "bucket": "public", "region": "eu-central-1"}}))
+' "${STAC_S3_ENDPOINT}")"
+composite_stac_metadata="$(python3 -c '
+import json, sys
+policy = {"issuerUrl": "https://identity.acme.com/realms/acme", "audience": "example"}
+print(json.dumps({"httpAuth": policy,
+                  "s3": {"endpointUrl": sys.argv[1], "bucket": "composite", "region": "eu-central-1",
+                         "auth": {**policy,
+                         "loginScopes": ["openid", "s3_exports"], "requiredRoles": ["s3_composite"]}}}))
+' "${STAC_S3_ENDPOINT}")"
+env -i "${common_env[@]}" "${tmp_dir}/package-r" shares add \
+  admin public "/${BUCKET}/public" \
+  --description="Vienna Sentinel-2 scenes" \
+  --catalog-name=catalog.parquet \
+  --stac-metadata="${public_stac_metadata}" \
+  >>"${tmp_dir}/init.log" 2>&1
+env -i "${common_env[@]}" "${tmp_dir}/package-r" shares add \
+  admin composite "/${BUCKET}/composite" \
+  --password="${SHARE_PASSWORD}" \
+  --description="Vienna RGB composites" \
+  --catalog-name=catalog.parquet \
+  --stac-metadata="${composite_stac_metadata}" \
+  >>"${tmp_dir}/init.log" 2>&1
+env -i "${common_env[@]}" "${tmp_dir}/package-r" shares add \
+  admin oidc "/${BUCKET}/composite" \
+  --password="${SHARE_PASSWORD}" \
+  --catalog-name=catalog.parquet \
+  --stac-metadata='{"httpAuth":{"issuerUrl":"https://identity.acme.com/realms/acme","audience":"example","discoveryUrl":"https://identity.acme.com/realms/acme/.well-known/openid-configuration","requiredScopes":["exports:read"],"loginScopes":["openid","profile"],"requiredRoles":["example"]}}' \
+  >>"${tmp_dir}/init.log" 2>&1
 
 log "Starting packageR on ${package_r_url}"
 env -i "${common_env[@]}" \
@@ -270,7 +349,21 @@ for api_path in users settings; do
   fi
 done
 curl_test -fsS -H "${auth_header}" "${package_r_url}/api/shares" |
-  python3 -c 'import json, sys; shares = json.load(sys.stdin); assert len(shares) == 1; share = shares[0]; assert share["hash"] == sys.argv[1]; assert share["url"] == "/share/" + sys.argv[1] + "/"; assert share["source"] == "/"; assert share["path"] == "/my-bucket/vienna-s2l2a-26"; assert share["catalog"] == "/my-bucket/vienna-s2l2a-26/vienna-s2l2a-26.parquet"; assert share["passwordProtected"] is True; assert "passwordHash" not in share and "token" not in share' "${SHARE_NAME}"
+  python3 -c '
+import json, sys
+shares = {share["hash"]: share for share in json.load(sys.stdin)}
+assert set(shares) == {sys.argv[1], "public", "composite", "oidc"}
+share = shares[sys.argv[1]]
+assert share["url"] == "/share/" + sys.argv[1] + "/"
+assert share["source"] == "/"
+assert share["path"] == "/my-bucket/vienna-s2l2a-26"
+assert share["catalog"] == "/my-bucket/vienna-s2l2a-26/vienna-s2l2a-26.parquet"
+assert share["passwordProtected"] is True
+assert "passwordHash" not in share and "token" not in share
+assert shares["public"]["passwordProtected"] is False
+assert all(shares[name]["passwordProtected"] for name in ("composite", "oidc"))
+assert shares["composite"]["path"] == "/my-bucket/composite"
+' "${SHARE_NAME}"
 share_management_status="$(curl_test -sS -o /dev/null -w '%{http_code}' -X POST \
   -H "${auth_header}" "${package_r_url}/api/shares")"
 if [[ "${share_management_status}" != "404" ]]; then
@@ -433,6 +526,8 @@ import json, sys
 value = json.load(open(sys.argv[1], encoding="utf-8"))
 assert value["type"] == "Collection" and value["id"] == sys.argv[2]
 assert value["stac_version"] == "1.1.0" and value["extent"]
+assert not value.get("stac_extensions")
+assert "auth:schemes" not in value and "storage:schemes" not in value
 assert len(value["links"]) == 4
 self_links = [link for link in value["links"] if link["rel"] == "self"]
 assert len(self_links) == 1 and self_links[0]["href"] == sys.argv[4]
@@ -455,8 +550,18 @@ value = json.load(open(sys.argv[1], encoding="utf-8"))
 assert value["type"] == "Feature" and value["id"] == sys.argv[2]
 properties = value["properties"]
 assert properties["datetime"] and properties["collection"] == "sentinel-2-c1-l2a"
-assert "collection" not in value
-assert len(value["links"]) == 1 and value["links"][0]["href"] == sys.argv[3]
+access_extensions = {
+    "https://stac-extensions.github.io/" + name + "/" + version + "/schema.json"
+    for name, version in (("authentication", "v1.2.0"), ("storage", "v2.0.0"), ("alternate-assets", "v1.2.0"))
+}
+assert access_extensions.isdisjoint(value.get("stac_extensions", []))
+assert "auth:schemes" not in properties and "storage:schemes" not in properties
+assert all("auth:refs" not in link for link in value["links"])
+assert all("auth:refs" not in asset and "alternate" not in asset for asset in value["assets"].values())
+assert value["collection"] == sys.argv[5]
+assert len(value["links"]) == 2 and value["links"][0]["href"] == sys.argv[3]
+assert value["links"][1]["rel"] == "collection"
+assert value["links"][1]["href"] == sys.argv[4] + "/api/public/catalog/" + sys.argv[5]
 share_url = sys.argv[4] + "/api/public/share/" + sys.argv[5] + "/"
 mapped_item = "mapped-assets/" + sys.argv[2] + "/"
 assert value["assets"]["overview"]["href"] == share_url + mapped_item + "overview.tif?presign&followRedirect"
@@ -470,6 +575,135 @@ fetch_and_compare "${catalog_asset_url}" "${overview}" "${tmp_dir}/catalog-overv
 mapped_item_url="${catalog_url}/mapped-assets/${ITEM_ID}/overview.tif"
 curl_test -fsS -H "${share_password_header}" "${mapped_item_url}" |
   python3 -c 'import json, sys; value = json.load(sys.stdin); assert value["type"] == "Feature" and value["id"] == sys.argv[1]' "${ITEM_ID}"
+
+log "Checking S3 and OIDC metadata on CLI-created shares"
+for export_name in public composite oidc; do
+  export_headers=()
+  validator_headers=()
+  if [[ "${export_name}" != "public" ]]; then
+    for route in "catalog/${export_name}" "catalog/${export_name}/${ITEM_ID}/rgb.tif" \
+      "share/${export_name}/" "share/${export_name}/${ITEM_ID}/rgb.tif?presign&followRedirect"; do
+      status="$(curl_test -sS -o /dev/null -w '%{http_code}' "${package_r_url}/api/public/${route}")"
+      [[ "${status}" == "401" ]]
+    done
+    export_headers=(-H "${share_password_header}")
+    validator_headers=(--header X-SHARE-PASSWORD "${SHARE_PASSWORD}")
+  fi
+  export_catalog_url="${package_r_url}/api/public/catalog/${export_name}"
+  curl_test -fsS "${export_headers[@]}" "${export_catalog_url}" >"${tmp_dir}/${export_name}-collection.json"
+  stac-check "${export_catalog_url}" --links --no-assets-urls "${validator_headers[@]}"
+  mapfile -t export_item_urls < <(python3 - "${tmp_dir}/${export_name}-collection.json" <<'PYTHON'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as source:
+    collection = json.load(source)
+for link in collection["links"]:
+    if link["rel"] == "item":
+        print(link["href"])
+PYTHON
+  )
+  for index in "${!export_item_urls[@]}"; do
+    export_item_url="${export_item_urls[${index}]}"
+    curl_test -fsS "${export_headers[@]}" "${export_item_url}" >"${tmp_dir}/${export_name}-item-$((index + 1)).json"
+    stac-check "${export_item_url}" --links --no-assets-urls "${validator_headers[@]}"
+  done
+done
+
+log "Checking that the public share does not expose RGB composites"
+for public_rgb_path in rgb.tif composite/rgb.tif \
+  S2B_T33UXP_20260218T100524_L2A/rgb.tif \
+  S2B_T33UXP_20260519T100022_L2A/rgb.tif \
+  S2B_T33UWP_20260814T095452_L2A/rgb.tif; do
+  status="$(curl_test -sS -o /dev/null -w '%{http_code}' \
+    "${package_r_url}/api/public/share/public/${public_rgb_path}?presign&followRedirect")"
+  [[ "${status}" == "404" ]]
+done
+
+python3 - "${tmp_dir}" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+captured = Path(sys.argv[1])
+scheme = {
+    "type": "http", "scheme": "bearer",
+    "description": "Issuer: https://identity.acme.com/realms/acme; Audience: example; "
+                   "Discovery: https://identity.acme.com/realms/acme/.well-known/openid-configuration; "
+                   "Required scopes: exports:read; Login scopes: openid, profile; Required roles: example.",
+}
+for source in [captured / "oidc-collection.json", *sorted(captured.glob("oidc-item-*.json"))]:
+    filename = source.name
+    document = json.loads(source.read_text(encoding="utf-8"))
+    extensions = set(document["stac_extensions"])
+    assert "https://stac-extensions.github.io/authentication/v1.2.0/schema.json" in extensions, filename
+    assert extensions.isdisjoint({
+        "https://stac-extensions.github.io/storage/v2.0.0/schema.json",
+        "https://stac-extensions.github.io/alternate-assets/v1.2.0/schema.json",
+    }), filename
+    properties = document if document["type"] == "Collection" else document["properties"]
+    assert properties["auth:schemes"] == {"oauth2-token": scheme}, filename
+    assert "storage:schemes" not in properties, filename
+    assert all(link["auth:refs"] == ["oauth2-token"] for link in document["links"]), filename
+    for asset in document.get("assets", {}).values():
+        assert asset["auth:refs"] == ["oauth2-token"] and "alternate" not in asset, filename
+PY
+
+log "Checking that STAC presigned URLs use the backend bucket and object path"
+for composite_item in "${tmp_dir}"/composite-item-*.json; do
+  composite_id="$(json_field id <"${composite_item}")"
+  composite_asset_url="$(python3 - "${composite_item}" "${rclone_url}" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as source:
+    item = json.load(source)
+assert item["properties"]["storage:schemes"]["s3-export"]["platform"] != sys.argv[2]
+print(item["assets"]["rgb"]["href"])
+PY
+  )"
+  presigned_url="$(curl_test -fsS -H "${share_password_header}" -o /dev/null \
+    --write-out '%{redirect_url}' "${composite_asset_url}")"
+  python3 - "${presigned_url}" "${rclone_url}/${BUCKET}/composite/${composite_id}/rgb.tif" <<'PY'
+import sys
+from urllib.parse import parse_qs, urlsplit
+
+presigned_url, expected_object_url = sys.argv[1:]
+assert presigned_url.startswith(expected_object_url + "?"), "Presigned URL must use the backend endpoint, bucket, and object key"
+query = parse_qs(urlsplit(presigned_url).query)
+assert query["X-Amz-Algorithm"] == ["AWS4-HMAC-SHA256"]
+assert query["X-Amz-Signature"]
+PY
+  fetch_and_compare "${presigned_url}" "${FIXTURE_DIR}/${DATASET}/${composite_id}/rgb.tif" \
+    "${tmp_dir}/stac-presigned-${composite_id}.tif"
+done
+
+log "Checking checked-in STAC examples"
+python3 - "${tmp_dir}" "${REPO_ROOT}" "${package_r_url}" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+captured = Path(sys.argv[1])
+examples = Path(sys.argv[2]) / "docs/examples/stac"
+package_r_url = sys.argv[3]
+
+for name in ("public", "composite"):
+    expected = {path.name: json.loads(path.read_text(encoding="utf-8"))
+                for path in (examples / name).glob("*.json")}
+    collection = captured / f"{name}-collection.json"
+    links = json.loads(collection.read_text(encoding="utf-8"))["links"]
+    items = [link for link in links if link["rel"] == "item"]
+    assert len(items) == 3, name
+    sources = [(collection, "collection.json")]
+    sources.extend((captured / f"{name}-item-{index}.json", link["title"] + ".json")
+                   for index, link in enumerate(items, start=1))
+    assert {filename for _, filename in sources} == set(expected), name
+    for source, filename in sources:
+        content = source.read_text(encoding="utf-8")
+        content = content.replace(package_r_url, "https://example.lab.platform.acme.com")
+        assert json.loads(content) == expected[filename], examples / name / filename
+PY
 
 log "Checking Prometheus metrics"
 curl_test -fsS "${package_r_url}/metrics" >"${tmp_dir}/metrics.txt"
@@ -519,7 +753,7 @@ home_env=(
   "AWS_ACCESS_KEY_ID=${ACCESS_KEY_ID}"
   "AWS_SECRET_ACCESS_KEY=${SECRET_ACCESS_KEY}"
   "AWS_ENDPOINT_URL=${rclone_url}"
-  "AWS_REGION=us-east-1"
+  "AWS_REGION=eu-central-1"
 )
 
 env -i "${home_env[@]}" "${tmp_dir}/package-r" config init \

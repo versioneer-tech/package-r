@@ -18,6 +18,7 @@ nav:
           - Kubernetes: how-to-guides/kubernetes.md
   - Reference guides:
       - HTTP API: reference-guides/http-api.md
+      - Rendered STAC examples: examples/stac/index.md
       - Architecture:
           - ADR-001 Embedded rclone VFS: architecture/0001-use-rclone-vfs-for-object-storage.md
           - ADR-002 Parquet catalogs as STAC: architecture/0002-publish-parquet-catalogs-as-stac.md

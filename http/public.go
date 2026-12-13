@@ -20,12 +20,14 @@ import (
 )
 
 type catalogedFile struct {
-	File          *files.FileInfo
-	ShareHash     string
-	SharePath     string
-	CatalogURL    string
-	AssetMappings []share.CatalogAssetMapping
-	ShareExpire   int64
+	File             *files.FileInfo
+	ShareHash        string
+	SharePath        string
+	ShareDescription string
+	CatalogURL       string
+	AssetMappings    []share.CatalogAssetMapping
+	STAC             *share.STACMetadata
+	ShareExpire      int64
 }
 
 var withHashFile = func(fn handleFunc) handleFunc {
@@ -90,12 +92,14 @@ var withHashFile = func(fn handleFunc) handleFunc {
 		}
 
 		d.raw = &catalogedFile{
-			File:          file,
-			ShareHash:     link.Hash,
-			SharePath:     link.Path,
-			CatalogURL:    link.CatalogURL,
-			AssetMappings: link.AssetMappings,
-			ShareExpire:   link.Expire,
+			File:             file,
+			ShareHash:        link.Hash,
+			SharePath:        link.Path,
+			ShareDescription: link.Description,
+			CatalogURL:       link.CatalogURL,
+			AssetMappings:    link.AssetMappings,
+			STAC:             link.STAC,
+			ShareExpire:      link.Expire,
 		}
 
 		return fn(w, r, d)

@@ -1,12 +1,12 @@
 # packageR
 
 Use packageR to share files and folders from S3-compatible storage. Recipients
-open a share link in their browser and browse the files without an account.
-You can protect each share with a password.
+open a share link without a packageR account, subject to the deployment's
+access rules. You can also set a share password.
 
 The web interface also lets signed-in users browse and manage objects. A
-Parquet catalog inside a package can provide public [SpatioTemporal Asset
-Catalog (STAC)](https://stacspec.org/) JSON.
+Parquet catalog inside a package can provide [SpatioTemporal Asset Catalog
+(STAC)](https://stacspec.org/) JSON under the share's access rules.
 
 packageR previews JSON, Markdown, PDF, common image formats, and cloud-native
 formats such as Cloud Optimized GeoTIFF (COG), Parquet, and GeoParquet.

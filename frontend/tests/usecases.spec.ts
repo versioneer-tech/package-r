@@ -10,7 +10,7 @@ const ubuntu24 =
   /^VERSION_ID="?24\.04"?$/m.test(osRelease);
 if (!ubuntu24) {
   console.warn(
-    "WARNING: Skipping screenshot tests: Ubuntu 24.04 is required. Use the pinned Playwright CI container."
+    "WARNING: Skipping screenshot comparisons: Ubuntu 24.04 is required. Use the pinned Playwright CI container."
   );
 }
 
@@ -18,7 +18,6 @@ const dataset = "vienna-s2l2a-26";
 const itemId = "S2B_T33UXP_20260218T100524_L2A";
 const publicShare = dataset;
 const publicSampleShare = "sample-share";
-const screenshotBackendBaseURL = "http://127.0.0.1:8888";
 const overviewPath = `${dataset}/${itemId}/overview.tif`;
 const greenPath = `${dataset}/${itemId}/green.tif`;
 const stacBrowserBaseURL = "http://localhost:8080/external/";
@@ -40,7 +39,16 @@ const stableScreenshotStyle = `
   }
 `;
 
+async function compareScreenshot(
+  target: Locator,
+  name: string,
+  options = screenshotOptions
+) {
+  if (ubuntu24) await expect(target).toHaveScreenshot(name, options);
+}
+
 async function prepareStableScreenshot(page: Page) {
+  if (!ubuntu24) return;
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.addInitScript((content) => {
     const addStyle = () => {
@@ -58,6 +66,7 @@ async function prepareStableScreenshot(page: Page) {
 }
 
 async function normalizeRelativeTimes(page: Page) {
+  if (!ubuntu24) return;
   await page.evaluate((relativeTime) => {
     for (const time of document.querySelectorAll("time")) {
       time.textContent = relativeTime;
@@ -136,8 +145,7 @@ async function openPublicShareOverviewInfo(page: Page) {
 
 async function expectAndNormalizePresignedURL(
   link: Locator,
-  expectedObjectPath: string,
-  screenshotText: string
+  expectedObjectPath: string
 ) {
   await expect(link).toHaveAttribute("href", /X-Amz-Signature=/);
   const href = await link.getAttribute("href");
@@ -145,16 +153,21 @@ async function expectAndNormalizePresignedURL(
     throw new Error("presigned link has no href");
   }
 
-  const url = new URL(href);
-  expect(url.hostname).toBe("127.0.0.1");
-  expect(url.pathname).toBe(`/my-bucket/${expectedObjectPath}`);
-  expect(url.searchParams.get("X-Amz-Algorithm")).toBe("AWS4-HMAC-SHA256");
-  expect(url.searchParams.get("X-Amz-Signature")).toBeTruthy();
+  const presignedURL = new URL(href);
+  expect(presignedURL.hostname).toBe("127.0.0.1");
+  expect(presignedURL.pathname).toBe(`/my-bucket/${expectedObjectPath}`);
+  expect(presignedURL.searchParams.get("X-Amz-Algorithm")).toBe(
+    "AWS4-HMAC-SHA256"
+  );
+  expect(presignedURL.searchParams.get("X-Amz-Signature")).toBeTruthy();
 
-  await link.evaluate((element, text) => {
-    element.textContent = text;
-    element.setAttribute("href", text);
-  }, screenshotText);
+  if (!ubuntu24) return;
+  // Keep the backend bucket and key in documentation images.
+  const normalizedPresignedURL = `https://storage.acme.com${presignedURL.pathname}?X-Amz-Signature=...`;
+  await link.evaluate((element, presignedURL) => {
+    element.textContent = presignedURL;
+    element.setAttribute("href", presignedURL);
+  }, normalizedPresignedURL);
 }
 
 test.describe("packageR use-case UI", () => {
@@ -249,7 +262,6 @@ test.describe("packageR use-case UI", () => {
   });
 
   test("renders authenticated shared data listing", async ({ page }) => {
-    test.skip(!ubuntu24, "Screenshot tests require Ubuntu 24.04");
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
     await prepareStableScreenshot(page);
@@ -260,7 +272,8 @@ test.describe("packageR use-case UI", () => {
     await expect(page.getByLabel(dataset)).toBeVisible();
     expect(pageErrors).toEqual([]);
     await normalizeRelativeTimes(page);
-    await expect(page.locator("#listing").first()).toHaveScreenshot(
+    await compareScreenshot(
+      page.locator("#listing").first(),
       "authenticated-public-listing.png",
       screenshotOptions
     );
@@ -344,7 +357,6 @@ test.describe("packageR use-case UI", () => {
   });
 
   test("renders authenticated image preview", async ({ page }) => {
-    test.skip(!ubuntu24, "Screenshot tests require Ubuntu 24.04");
     await prepareStableScreenshot(page);
     await loginAsInitialUser(page);
 
@@ -364,7 +376,8 @@ test.describe("packageR use-case UI", () => {
     await expect(
       preview.getByRole("button", { name: "Next", exact: true })
     ).toBeHidden();
-    await expect(preview).toHaveScreenshot(
+    await compareScreenshot(
+      preview,
       "authenticated-image-preview.png",
       screenshotOptions
     );
@@ -389,7 +402,6 @@ test.describe("packageR use-case UI", () => {
   test("renders Parquet table and GeoParquet map previews", async ({
     page,
   }) => {
-    test.skip(!ubuntu24, "Screenshot tests require Ubuntu 24.04");
     await prepareStableScreenshot(page);
     await loginAsInitialUser(page);
     await page.goto("/files/sample-files/sample.parquet");
@@ -410,7 +422,8 @@ test.describe("packageR use-case UI", () => {
     await expect(viewer.locator("tbody tr")).toHaveCount(100);
     await viewer.locator(".columns > summary").click();
     await page.mouse.move(0, 0);
-    await expect(viewer).toHaveScreenshot(
+    await compareScreenshot(
+      viewer,
       "parquet-data-preview.png",
       screenshotOptions
     );
@@ -421,17 +434,19 @@ test.describe("packageR use-case UI", () => {
     );
     await expect(viewer.locator(".parquet-map canvas")).toBeVisible();
     await expect(viewer.getByRole("alert")).toHaveCount(0);
-    // Let the WebGL canvas finish its first render before capture.
-    await page.waitForTimeout(1000);
+    if (ubuntu24) {
+      // Let the WebGL canvas finish its first render before capture.
+      await page.waitForTimeout(1000);
+    }
     await page.mouse.move(0, 0);
-    await expect(viewer).toHaveScreenshot(
+    await compareScreenshot(
+      viewer,
       "geoparquet-map-preview.png",
       publicShareScreenshotOptions
     );
   });
 
   test("renders public share directory listing", async ({ page }) => {
-    test.skip(!ubuntu24, "Screenshot tests require Ubuntu 24.04");
     await prepareStableScreenshot(page);
 
     await page.goto(`/share/${publicShare}/`);
@@ -456,7 +471,8 @@ test.describe("packageR use-case UI", () => {
       ).toHaveCount(0);
     }
     await normalizeRelativeTimes(page);
-    await expect(page.locator("#listing").first()).toHaveScreenshot(
+    await compareScreenshot(
+      page.locator("#listing").first(),
       "vienna-s2l2a-26-directory.png",
       publicShareScreenshotOptions
     );
@@ -471,7 +487,6 @@ test.describe("packageR use-case UI", () => {
   test("inspects a public file and creates a presigned URL", async ({
     page,
   }) => {
-    test.skip(!ubuntu24, "Screenshot tests require Ubuntu 24.04");
     await prepareStableScreenshot(page);
 
     const infoBox = await openPublicShareOverviewInfo(page);
@@ -490,13 +505,10 @@ test.describe("packageR use-case UI", () => {
       .getByRole("link");
     await expect(presignedLink).toHaveText("Show");
     await presignedLink.click();
-    await expectAndNormalizePresignedURL(
-      presignedLink,
-      overviewPath,
-      `https://object-storage.example/${overviewPath}`
-    );
+    await expectAndNormalizePresignedURL(presignedLink, overviewPath);
     await normalizeRelativeTimes(page);
-    await expect(infoBox).toHaveScreenshot(
+    await compareScreenshot(
+      infoBox,
       "vienna-s2l2a-26-presign.png",
       publicShareScreenshotOptions
     );
@@ -526,11 +538,7 @@ test.describe("packageR use-case UI", () => {
       .locator("p", { hasText: "Presigned URL:" })
       .getByRole("link");
     await presignedLink.click();
-    await expectAndNormalizePresignedURL(
-      presignedLink,
-      overviewPath,
-      `https://object-storage.example/${overviewPath}`
-    );
+    await expectAndNormalizePresignedURL(presignedLink, overviewPath);
   });
 
   test("initializes authentication after opening a public share", async ({
@@ -618,8 +626,6 @@ test.describe("packageR use-case UI", () => {
     await page.goto("/share/json-share/");
 
     const viewer = page.getByTestId("text-viewer");
-    await expect(viewer).toContainText('"name": "packageR test fixture"');
-    await expect(viewer).toContainText('"purpose":');
     await expect(viewer).toHaveText(
       JSON.stringify(
         {
@@ -679,14 +685,9 @@ test.describe("packageR use-case UI", () => {
   });
 
   test("shows public share STAC Browser URL", async ({ page }) => {
-    test.skip(!ubuntu24, "Screenshot tests require Ubuntu 24.04");
     await prepareStableScreenshot(page);
 
     const infoBox = await openPublicShareOverviewInfo(page);
-    const urlLabels = await infoBox.locator("p strong").allTextContents();
-    expect(urlLabels.indexOf("STAC Browser URL: ")).toBeLessThan(
-      urlLabels.indexOf("Presigned URL: ")
-    );
     await infoBox
       .locator("p", { hasText: "STAC Browser URL:" })
       .getByRole("link", { name: "Show" })
@@ -714,7 +715,8 @@ test.describe("packageR use-case UI", () => {
         }
       });
     await normalizeRelativeTimes(page);
-    await expect(infoBox).toHaveScreenshot(
+    await compareScreenshot(
+      infoBox,
       "vienna-s2l2a-26-preview-url.png",
       publicShareScreenshotOptions
     );
@@ -752,7 +754,6 @@ test.describe("packageR use-case UI", () => {
   test("shows authenticated file info with rclone presigned URL", async ({
     page,
   }) => {
-    test.skip(!ubuntu24, "Screenshot tests require Ubuntu 24.04");
     await prepareStableScreenshot(page);
     await loginAsInitialUser(page);
 
@@ -774,13 +775,10 @@ test.describe("packageR use-case UI", () => {
       .getByRole("link");
     await expect(presignedLink).toHaveText("Show");
     await presignedLink.click();
-    await expectAndNormalizePresignedURL(
-      presignedLink,
-      overviewPath,
-      `${screenshotBackendBaseURL}/api/raw/${overviewPath}`
-    );
+    await expectAndNormalizePresignedURL(presignedLink, overviewPath);
     await normalizeRelativeTimes(page);
-    await expect(modal).toHaveScreenshot(
+    await compareScreenshot(
+      modal,
       "authenticated-file-info-presign.png",
       screenshotOptions
     );

@@ -11,6 +11,7 @@ let directory: string;
 let origin: string;
 const objects = new Map<string, Buffer>();
 const reads: Array<{ name: string; range?: string; bytes: number }> = [];
+const blockedReads = new Map<string, Promise<void>>();
 
 test.beforeAll(async () => {
   directory = mkdtempSync(path.join(tmpdir(), "package-r-parquet-"));
@@ -36,8 +37,9 @@ test.beforeAll(async () => {
   ]) {
     objects.set(name, readFileSync(path.join(directory, name)));
   }
-  server = createServer((request, response) => {
+  server = createServer(async (request, response) => {
     const name = new URL(request.url!, "http://127.0.0.1").pathname.slice(1);
+    await blockedReads.get(name);
     const body = objects.get(name) ?? objects.get("preview-snappy.parquet")!;
     response.setHeader("Access-Control-Allow-Origin", "*");
     response.setHeader(
@@ -139,7 +141,7 @@ for (const codec of ["snappy", "gzip", "zstd"]) {
     const viewer = page.locator("#parquet-viewer");
     await expect(
       viewer.getByRole("cell", { name: "9007199254740993", exact: true })
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 30_000 });
     await expect(
       viewer.getByRole("cell", {
         name: "<img src=x onerror=alert(1)>",
@@ -169,6 +171,36 @@ for (const codec of ["snappy", "gzip", "zstd"]) {
       ).toHaveCount(0);
   });
 }
+
+test("shows loading until the file or next page is ready", async ({ page }) => {
+  const name = "loading.parquet";
+  let release = () => {};
+  function hold() {
+    blockedReads.set(name, new Promise<void>((resolve) => (release = resolve)));
+  }
+  hold();
+  const viewer = page.locator("#parquet-viewer");
+  try {
+    await open(page, name, true);
+    const loading = viewer.getByRole("status");
+    await expect(loading).toContainText("Loading...");
+    blockedReads.delete(name);
+    release();
+    await expect(
+      viewer.getByRole("cell", { name: "9007199254740993", exact: true })
+    ).toBeVisible();
+    hold();
+    await viewer.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(loading).toContainText("Loading...");
+    await expect(viewer.getByRole("table")).toHaveCount(0);
+  } finally {
+    blockedReads.delete(name);
+    release();
+  }
+  await expect(
+    viewer.getByRole("cell", { name: "9007199254741093", exact: true })
+  ).toBeVisible();
+});
 
 test("previews Parquet with the production worker security policy", async ({
   page,
@@ -295,10 +327,62 @@ test("keeps metadata available when a column exceeds the decode limit", async ({
   page,
 }) => {
   await open(page, "large-column.parquet");
-  await expect(page.getByRole("alert")).toContainText("reached a size limit");
+  const viewer = page.locator("#parquet-viewer");
+  const error = viewer.getByRole("alert");
+  await expect(error).toContainText(
+    "Select fewer columns or view the schema and metadata"
+  );
+  await expect(
+    error.getByRole("heading", {
+      name: "Preview is not available for this file.",
+      exact: true,
+    })
+  ).toBeVisible();
   await page.getByRole("tab", { name: "Schema and metadata" }).click();
   await expect(page.getByRole("tabpanel")).toContainText("payload");
   await expect(page.getByRole("tab", { name: "Map sample" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Data", exact: true }).click();
+  await viewer.locator(".columns > summary").click();
+  await viewer.getByRole("checkbox", { name: "id", exact: true }).uncheck();
+  await expect(error).toBeVisible();
+  await viewer
+    .getByRole("checkbox", { name: "payload", exact: true })
+    .uncheck();
+  await expect(viewer).toContainText("Select a column to view the data.");
+  await expect(error).toHaveCount(0);
+  await viewer.getByRole("checkbox", { name: "id", exact: true }).check();
+  await expect(
+    viewer.getByRole("cell", { name: "0", exact: true })
+  ).toBeVisible();
+  await expect(error).toHaveCount(0);
+});
+
+test("keeps the table available when the map cannot start", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      value(contextId: string, ...args: unknown[]) {
+        if (["webgl", "webgl2", "experimental-webgl"].includes(contextId))
+          return null;
+        return Reflect.apply(getContext, this, [contextId, ...args]);
+      },
+    });
+  });
+  await open(page, "preview-snappy.parquet", true);
+  await page.getByRole("tab", { name: "Map sample", exact: true }).click();
+  const error = page.getByRole("alert");
+  await expect(
+    error.getByRole("heading", {
+      name: "Map preview is not available.",
+      exact: true,
+    })
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "Data", exact: true }).click();
+  await expect(
+    page.getByRole("cell", { name: "9007199254740993", exact: true })
+  ).toBeVisible();
 });
 
 test("supports bounded partial responses labelled 200 and refreshes an expired URL", async ({

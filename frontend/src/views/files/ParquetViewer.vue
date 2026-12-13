@@ -20,15 +20,18 @@
         transfer
       }}</span>
     </div>
-    <p v-if="error" class="message" role="alert">
-      {{ t(`files.parquetErrors.${error}`) }}
-      <button type="button" class="button button--flat" @click="start(true)">
-        {{ t("files.parquetRetry") }}
-      </button>
-    </p>
-    <p v-if="!summary && busy" class="message" role="status">
-      {{ t("files.loading") }}
-    </p>
+    <FileViewStatus
+      v-if="error && !summary"
+      error
+      :icon="errorIcon"
+      :message="t('files.noPreview')"
+      :description="t(`files.parquetErrors.${error}`)"
+    />
+    <FileViewStatus
+      v-else-if="!summary && busy"
+      loading
+      :message="t('files.loading')"
+    />
     <template v-if="summary">
       <section
         v-if="tab === 'Data'"
@@ -94,12 +97,28 @@
             t("files.parquetRows", { count: summary.rows.toLocaleString() })
           }}</span>
         </div>
-        <p v-if="busy" class="message" role="status">
-          {{ t("files.loading") }}
-        </p>
-        <p v-else-if="!selectedColumns.length" class="message">
-          {{ t("files.parquetSelectColumns") }}
-        </p>
+        <FileViewStatus
+          v-if="error"
+          error
+          :icon="errorIcon"
+          :message="t('files.noPreview')"
+          :description="t(`files.parquetErrors.${error}`)"
+        />
+        <FileViewStatus
+          v-else-if="busy"
+          loading
+          :message="t('files.loading')"
+        />
+        <FileViewStatus
+          v-else-if="!selectedColumns.length"
+          icon="view_column"
+          :message="t('files.parquetSelectColumns')"
+        />
+        <FileViewStatus
+          v-else-if="!rows.length"
+          icon="sentiment_dissatisfied"
+          :message="t('files.parquetEmpty')"
+        />
         <div
           v-else
           class="table-scroll"
@@ -136,9 +155,6 @@
               </tr>
             </tbody>
           </table>
-          <p v-if="!rows.length && !error" class="message">
-            {{ t("files.parquetEmpty") }}
-          </p>
         </div>
       </section>
       <section
@@ -209,12 +225,23 @@
             >{{ geometry.encoding }} · {{ geometry.crs }}</span
           >
         </div>
-        <p v-if="!geometry?.mapSupported" class="message">
-          {{ t("files.parquetMapUnsupported") }}
-        </p>
-        <p v-else-if="busy" class="message" role="status">
-          {{ t("files.loading") }}
-        </p>
+        <FileViewStatus
+          v-if="!geometry?.mapSupported"
+          :message="t('files.parquetMapFailed')"
+          :description="t('files.parquetMapUnsupported')"
+        />
+        <FileViewStatus
+          v-else-if="error"
+          error
+          :icon="errorIcon"
+          :message="t('files.parquetMapFailed')"
+          :description="t(`files.parquetErrors.${error}`)"
+        />
+        <FileViewStatus
+          v-else-if="busy"
+          loading
+          :message="t('files.loading')"
+        />
         <template v-else-if="mapSample">
           <p class="sample-note">
             {{
@@ -251,6 +278,7 @@ import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { filesize } from "filesize";
 import FileViewLayout from "@/components/files/FileViewLayout.vue";
+import FileViewStatus from "@/components/files/FileViewStatus.vue";
 import { browser as api } from "@/api";
 import { StatusError } from "@/api/utils";
 import { useBrowserStore } from "@/stores/browser";
@@ -283,6 +311,12 @@ const geometryColumn = ref("");
 const mapSample = ref<Extract<ParquetWorkerResponse, { type: "map" }>>();
 const busy = ref(false);
 const error = ref<ParquetErrorCode>();
+const errorIcon = computed(() => {
+  if (error.value === "network") return "cloud_off";
+  if (error.value === "access") return "error";
+  if (error.value === "range") return "error_outline";
+  return "info";
+});
 const downloaded = ref(0);
 let worker: Worker | undefined;
 let requestId = 0;
@@ -342,6 +376,7 @@ function load() {
     if (!selectedColumns.value.length) {
       worker.postMessage({ type: "cancel", id: ++requestId });
       busy.value = false;
+      error.value = undefined;
       return;
     }
     send({
@@ -575,7 +610,6 @@ dl {
 dd {
   margin: 0;
 }
-.message,
 .sample-note {
   padding: 0.5rem 1rem;
 }

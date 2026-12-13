@@ -34,5 +34,5 @@ for codec in ("snappy", "gzip", "zstd"):
 geo["columns"]["geometry"]["crs"] = None
 pq.write_table(table.replace_schema_metadata({"geo": json.dumps(geo)}),
                destination / "unknown-crs.parquet")
-pq.write_table(pa.table({"payload": ["x" * (1024 * 1024)] * 80}),
+pq.write_table(pa.table({"id": list(range(80)), "payload": ["x" * (1024 * 1024)] * 80}),
                destination / "large-column.parquet", compression="zstd", use_dictionary=False)

@@ -10,7 +10,6 @@ import (
 type StorageBackend interface {
 	All() ([]*Link, error)
 	GetByHash(hash string) (*Link, error)
-	GetPermanent(path string, id uint) (*Link, error)
 	Save(s *Link) error
 	Update(s *Link) error
 }
@@ -56,11 +55,6 @@ func (s *Storage) GetByHash(hash string) (*Link, error) {
 	}
 
 	return link, nil
-}
-
-// GetPermanent wraps a StorageBackend.GetPermanent
-func (s *Storage) GetPermanent(path string, id uint) (*Link, error) {
-	return s.back.GetPermanent(path, id)
 }
 
 // Save wraps a StorageBackend.Save

@@ -18,6 +18,7 @@ func init() {
 	sharesAddCmd.Flags().String("expiration", "", "share lifetime, e.g. 30d, 2m, 3H, or 1y")
 	sharesAddCmd.Flags().String("catalog-name", "", "relative catalog path inside the share")
 	sharesAddCmd.Flags().String("asset-mappings", "", "JSON array of catalog asset URL-to-path mappings")
+	sharesAddCmd.Flags().String("stac-metadata", "", "JSON object with per-share STAC authentication and S3 location metadata")
 }
 
 var sharesAddCmd = &cobra.Command{
@@ -41,6 +42,8 @@ var sharesAddCmd = &cobra.Command{
 
 		assetMappings, err := share.ParseCatalogAssetMappings(mustGetString(cmd.Flags(), "asset-mappings"))
 		checkErr(err)
+		stacMetadata, err := share.ParseSTACMetadata(mustGetString(cmd.Flags(), "stac-metadata"))
+		checkErr(err)
 		body := share.CreateBody{
 			Hash:          args[1],
 			Password:      mustGetString(cmd.Flags(), "password"),
@@ -48,6 +51,7 @@ var sharesAddCmd = &cobra.Command{
 			Expiration:    mustGetString(cmd.Flags(), "expiration"),
 			CatalogName:   mustGetString(cmd.Flags(), "catalog-name"),
 			AssetMappings: assetMappings,
+			STAC:          stacMetadata,
 		}
 		opts := share.LinkOptions{
 			Path:   args[2],
@@ -65,6 +69,7 @@ var sharesAddCmd = &cobra.Command{
 				existingByHash.Description = link.Description
 				existingByHash.CatalogURL = link.CatalogURL
 				existingByHash.AssetMappings = link.AssetMappings
+				existingByHash.STAC = link.STAC
 				existingByHash.PasswordHash = link.PasswordHash
 				existingByHash.Token = link.Token
 				checkErr(d.store.Share.Update(existingByHash))
@@ -72,18 +77,6 @@ var sharesAddCmd = &cobra.Command{
 				return
 			}
 			checkErr(fmt.Errorf("share hash already exists: %s", args[1]))
-		case !errors.Is(err, appErrors.ErrNotExist):
-			checkErr(err)
-		}
-
-		existingPermanent, err := d.store.Share.GetPermanent(args[2], owner.ID)
-		switch {
-		case err == nil:
-			if existingPermanent.Hash == args[1] {
-				printShares([]*share.Link{existingPermanent})
-				return
-			}
-			checkErr(fmt.Errorf("permanent share already exists for path %s and user %s", args[2], owner.Username))
 		case !errors.Is(err, appErrors.ErrNotExist):
 			checkErr(err)
 		}

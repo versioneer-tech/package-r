@@ -22,11 +22,13 @@ func TestCollectionFromItems(t *testing.T) {
 	collection := CollectionFromItems(
 		"share",
 		"https://package.example/catalog/share",
+		"Shared data for Vienna.",
 		map[string]interface{}{
 			"type":         "FeatureCollection",
 			"stac_version": "1.1.0",
 			"features":     []map[string]interface{}{item},
 		},
+		nil, "", "",
 	)
 
 	encoded, err := json.Marshal(collection)
@@ -52,6 +54,9 @@ func TestCollectionFromItems(t *testing.T) {
 	if decoded.Type != "Collection" || decoded.ID != "share" {
 		t.Fatalf("unexpected STAC Collection: %s", encoded)
 	}
+	if collection["description"] != "Shared data for Vienna." {
+		t.Fatalf("unexpected collection description: %v", collection["description"])
+	}
 	if !reflect.DeepEqual(decoded.Extent.Spatial.BBox, [][]float64{{16.1, 48.1, 16.6, 48.4}}) {
 		t.Fatalf("unexpected spatial extent: %#v", decoded.Extent.Spatial.BBox)
 	}
@@ -61,13 +66,13 @@ func TestCollectionFromItems(t *testing.T) {
 }
 
 func TestCollectionFromItemsAcceptsDatabaseTimes(t *testing.T) {
-	collection := CollectionFromItems("share", "https://package.example/catalog/share", map[string]interface{}{
+	collection := CollectionFromItems("share", "https://package.example/catalog/share", "", map[string]interface{}{
 		"type": "Feature",
 		"id":   "item-one",
 		"properties": map[string]interface{}{
 			"datetime": time.Date(2026, time.February, 18, 10, 7, 11, 0, time.UTC),
 		},
-	})
+	}, nil, "", "")
 	extent := collection["extent"].(map[string]interface{})
 	temporal := extent["temporal"].(map[string]interface{})["interval"].([][]interface{})
 	want := "2026-02-18T10:07:11Z"

@@ -165,9 +165,9 @@ the user:
   --auth.method=proxy \
   --auth.header=Authorization \
   --auth.mapper=.sub \
-  --auth.jwt.jwks-url=https://identity.example/.well-known/jwks.json \
-  --auth.jwt.issuer=https://identity.example/ \
-  --auth.jwt.audience=package-r
+  --auth.jwt.jwks-url=https://identity.acme.com/realms/acme/protocol/openid-connect/certs \
+  --auth.jwt.issuer=https://identity.acme.com/realms/acme \
+  --auth.jwt.audience=example
 ```
 
 The mapper selects the token claim used as the packageR username. Use `.sub`
@@ -176,6 +176,11 @@ issuer, and audience settings control token verification.
 
 If claim mapping is set without a JWKS URL, packageR logs a warning and only
 decodes the token. This is allowed for a trusted upstream proxy.
+
+These settings authenticate users at `/api/login`. They do not require a
+bearer token on share or catalog routes. To protect a share with a platform
+identity, apply the gateway rules described in
+[HTTP and S3 access](share-and-preview-data.md#describe-http-and-s3-access).
 
 ### On-demand users
 

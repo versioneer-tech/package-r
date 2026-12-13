@@ -110,7 +110,7 @@ def smoke(candidate: Path):
         storage_url = f"http://127.0.0.1:{free_port()}"
         environment = {
             "AWS_ACCESS_KEY_ID": "test-access-key", "AWS_SECRET_ACCESS_KEY": "test-secret-key",
-            "AWS_REGION": "us-east-1", "AWS_ENDPOINT_URL": storage_url,
+            "AWS_REGION": "eu-central-1", "AWS_ENDPOINT_URL": storage_url,
             "RCLONE_CONFIG": "/dev/null", "PACKAGE_R_ROOT": "test-data",
         }
         docker_config = root / "docker"

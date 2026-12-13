@@ -16,7 +16,7 @@ import (
 )
 
 // HashPattern limits custom share hashes to URL-safe lowercase values.
-var HashPattern = regexp.MustCompile(`^[a-z0-9.-]{1,20}$`)
+var HashPattern = regexp.MustCompile(`^[a-z0-9.-]{1,40}$`)
 
 type LinkOptions struct {
 	Path   string
@@ -53,6 +53,9 @@ func NewLink(body *CreateBody, opts LinkOptions) (*Link, error) {
 	if err := ValidateCatalogAssetMappings(body.AssetMappings); err != nil {
 		return nil, err
 	}
+	if err := ValidateSTACMetadata(body.STAC); err != nil {
+		return nil, err
+	}
 
 	return &Link{
 		Path:          opts.Path,
@@ -61,6 +64,7 @@ func NewLink(body *CreateBody, opts LinkOptions) (*Link, error) {
 		Description:   body.Description,
 		CatalogURL:    catalogURL,
 		AssetMappings: append([]CatalogAssetMapping(nil), body.AssetMappings...),
+		STAC:          body.STAC,
 		UserID:        opts.UserID,
 		PasswordHash:  passwordHash,
 		Token:         token,

@@ -179,7 +179,7 @@ export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$tmp_dir/home/.cache}"
 export RCLONE_CONFIG=/dev/null
 export AWS_ACCESS_KEY_ID="$access_key_id"
 export AWS_SECRET_ACCESS_KEY="$secret_access_key"
-export AWS_REGION=us-east-1
+export AWS_REGION=eu-central-1
 
 mkdir -p "$XDG_CACHE_HOME"
 

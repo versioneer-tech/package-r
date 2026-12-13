@@ -164,13 +164,16 @@ asset mappings, and whether the share has a password.
 
 ## Public shares
 
-Share resources do not require a packageR session token.
+Share resources do not require a packageR session token. A deployment gateway
+can require a session or bearer token for selected shares, including their
+catalog and asset routes. The `public` path segment does not select an access
+policy. See the [public and composite example](../architecture/0002-publish-parquet-catalogs-as-stac.md#example-platform-with-keycloak).
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` or `HEAD` | `/api/public/share/{hash}/{path}` | List or inspect a shared resource. |
 
-For a protected share, send the URL-encoded share password in
+For a password-protected share, send the URL-encoded share password in
 `X-SHARE-PASSWORD` with each request. No preliminary request is necessary.
 
 ```bash
@@ -180,6 +183,9 @@ curl -fsS \
 ```
 
 Public file metadata accepts the [checksum and presign query values](#resources).
+Both `follow=true` and `followRedirect=true` request a presign redirect.
+Use `preview=true` to include `stacBrowserURL` when the share has a catalog and
+a STAC Browser is configured.
 Use `GET` for presign requests; `HEAD` with
 `presign=true` is rejected. Public shares do not provide a packageR download
 or directory archive endpoint.
@@ -194,8 +200,10 @@ or the entries below a package path:
 /api/public/catalog/{hash}/{path}
 ```
 
-Both routes accept `GET` and `HEAD`. For a protected share, send
-`X-SHARE-PASSWORD` with each request.
+Both routes accept `GET` and `HEAD`. The share's access rules also apply here.
+For a password-protected share, send the URL-encoded password in
+`X-SHARE-PASSWORD` with each request. A gateway bearer token does not replace a
+configured share password.
 
 | Request | Response | Media type |
 | --- | --- | --- |
@@ -216,10 +224,19 @@ packageR moves flattened Item metadata into `properties`, supplies the STAC
 version and required empty link arrays, and derives missing geometry from
 `bbox` when possible.
 
+Each Item names its share in `collection` and links to that Collection. A
+source collection value stays in `properties.collection`. Item self links use
+local asset paths: rows with only external assets have no generated self
+link, and a shared asset directory can return multiple Items.
+
 packageR checks all assets when it selects rows. Matching `href` values become
 public share URLs that redirect to presigned object URLs. Other absolute URLs
 stay unchanged. [ADR-002](../architecture/0002-publish-parquet-catalogs-as-stac.md)
 defines the matching rules.
+
+Optional [share metadata](../how-to-guides/share-and-preview-data.md#describe-http-and-s3-access)
+adds HTTP token descriptions and S3 alternate locations. It describes the
+gateway and S3 service policies; packageR does not enforce them.
 
 Asset mappings map nonstandard URL prefixes to paths inside a share. Each
 mapping contains `from` and `to` strings. The `to` path must be relative and

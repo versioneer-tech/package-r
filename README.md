@@ -6,14 +6,14 @@
 [![Go version](https://img.shields.io/github/go-mod/go-version/versioneer-tech/package-r)](go.mod)
 
 packageR lets you share files and folders from S3-compatible storage through
-a web interface. Recipients open a share link in their browser without an
-account. You can protect each share with a password.
+a web interface. Recipients open a share link without a packageR account,
+subject to the deployment's access rules. You can also set a share password.
 
 The web interface supports directory navigation, uploads, downloads, and
 object operations. It previews JSON, Markdown, PDF, common image formats,
-Cloud Optimized GeoTIFF (COG), Parquet, and GeoParquet. Parquet catalogs are
-exposed as public STAC JSON. Authenticated users and public shares can request
-time-limited download URLs.
+Cloud Optimized GeoTIFF (COG), Parquet, and GeoParquet. Shares can expose
+Parquet catalogs as STAC JSON, subject to the same access rules. Authenticated
+users and public shares can request time-limited download URLs.
 
 All users access storage through one S3 identity. Its storage policy controls
 which buckets and objects packageR can access. User scopes, path rules, and
@@ -28,17 +28,10 @@ and configuration.
   connect S3 storage and start the binary or Docker image.
 - [Work with objects](https://package-r.versioneer.at/latest/how-to-guides/work-with-objects/):
   browse, upload, and manage files.
+- [Share and preview data](https://package-r.versioneer.at/latest/how-to-guides/share-and-preview-data/):
+  publish packages and catalogs, with separate public and protected exports.
 - [Configuration](https://package-r.versioneer.at/latest/how-to-guides/configuration/)
   and [HTTP API](https://package-r.versioneer.at/latest/reference-guides/http-api/).
-
-After [initial setup](docs/how-to-guides/get-started.md#binary), start the
-downloaded binary:
-
-```bash
-./package-r --address=127.0.0.1
-```
-
-Open `http://127.0.0.1:8888` and sign in with the account created during setup.
 
 ## Development
 
@@ -86,12 +79,15 @@ rclone serve s3 ./local-s3 --addr 127.0.0.1:19100 \
   --auth-key my-access-key,my-secret-key --config /dev/null
 ```
 
+The `local-s3/data` directory is the `data` bucket. Put files there to make
+them available to packageR.
+
 In the packageR terminal, use synthetic credentials and a separate state path:
 
 ```bash
 export AWS_ACCESS_KEY_ID=my-access-key
 export AWS_SECRET_ACCESS_KEY=my-secret-key
-export AWS_REGION=us-east-1
+export AWS_REGION=eu-central-1
 export AWS_ENDPOINT_URL=http://127.0.0.1:19100
 mkdir -p build/dev
 ./package-r --database=build/dev/package-r.db config init --root=data
@@ -109,7 +105,10 @@ the next run.
 Download the [test data](tests/README.md#test-data) first. In Terminal →
 Run Task, run setup local development once. This task installs frontend
 dependencies, builds the frontend and backend, and prepares the local database,
-account, and Vienna share. It uses local S3 with synthetic credentials.
+account, and Vienna demo share. It uses local S3 with synthetic credentials.
+This demo includes all fixture assets, including `rgb.tif`. The
+[public and composite examples](docs/examples/stac/index.md) use separate
+exports with different access rules.
 
 Then press F5 and select PackageR. Each launch starts local S3 and
 builds the debug executable. It does not install dependencies or change the
@@ -149,10 +148,9 @@ binary.
 | `make candidate VERSION=snapshot-local` | Saved production binary and OCI image in `dist/candidate/`; needs Docker Buildx. |
 | `make smoke-candidate security security-verify` | Saved-artifact smoke checks through loopback S3 and security scans; needs Docker and Skopeo. |
 
-Use `python3 scripts/ci-checks.py --base main` to select checks for a change.
 See [test scope and data](tests/README.md) and the
 [full local CI sequence](SECURITY.md#run-checks-locally). Screenshot comparisons
-need the pinned CI container; six screenshot tests are skipped on other systems.
+need the pinned CI container.
 
 See [Contributing](CONTRIBUTING.md) for issues and pull requests.
 

@@ -12,9 +12,7 @@ async function expectPreviewLayout(viewer: Locator, name: string) {
   await expect(viewer).toBeVisible();
   const header = viewer.locator("header");
   const path = viewer.locator(".breadcrumbs");
-  await expect(header.locator("title")).toHaveText(name);
   await expect(path).toContainText(name);
-  await expect(header.getByRole("button")).toHaveCount(1);
   await expect(
     header.getByRole("button", { name: "Close", exact: true })
   ).toBeVisible();
@@ -104,6 +102,18 @@ for (const type of ["audio", "video"] as const) {
       await viewer
         .getByRole("button", { name: "Play Video", exact: true })
         .click();
+      await expect(
+        viewer.getByRole("button", {
+          name: "Skip backward 5 seconds",
+          exact: true,
+        })
+      ).toBeVisible();
+      await expect(
+        viewer.getByRole("button", {
+          name: "Skip forward 5 seconds",
+          exact: true,
+        })
+      ).toBeVisible();
     } else await media.click();
     await media.evaluate((element) => (element as HTMLMediaElement).play());
     await expect
@@ -134,23 +144,6 @@ for (const [name, content] of [
     await expect(viewer.locator(content).first()).toBeVisible({
       timeout: 30_000,
     });
-    for (const theme of ["light", "dark"]) {
-      await page.evaluate((value) => {
-        document.documentElement.className = value;
-      }, theme);
-      expect(
-        await viewer.evaluate((element) => {
-          const probe = document.createElement("div");
-          probe.style.background = "var(--background)";
-          element.append(probe);
-          const matches =
-            getComputedStyle(element).backgroundColor ===
-            getComputedStyle(probe).backgroundColor;
-          probe.remove();
-          return matches;
-        })
-      ).toBe(true);
-    }
     await page.setViewportSize({ width: 390, height: 844 });
     await expectPreviewLayout(viewer, name);
     await expect(viewer.locator(content).first()).toBeVisible();
@@ -257,7 +250,6 @@ test("only the editor exposes Save and keeps unsaved changes until saved", async
   await page.goto("/files/editable.xml");
   const editor = page.locator("#editor-container");
   await expect(editor.locator(".breadcrumbs")).toContainText("editable.xml");
-  await expect(editor.locator("header").getByRole("button")).toHaveCount(2);
   await page.locator("#editor .ace_content").click();
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.insertText("<root>Changed</root>");

@@ -1,6 +1,11 @@
 <template>
   <div class="parquet-map">
-    <p v-if="failed" role="alert">{{ t("files.parquetMapFailed") }}</p>
+    <FileViewStatus
+      v-if="failed"
+      error
+      icon="error_outline"
+      :message="t('files.parquetMapFailed')"
+    />
     <div
       v-else
       ref="container"
@@ -32,6 +37,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { FeatureCollection, Geometry, Position } from "geojson";
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import FileViewStatus from "@/components/files/FileViewStatus.vue";
 
 const props = defineProps<{
   data: FeatureCollection<Geometry, { row: number }>;

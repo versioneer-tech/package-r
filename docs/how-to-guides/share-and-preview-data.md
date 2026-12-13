@@ -2,8 +2,13 @@
 
 Operators create public shares before starting packageR. A share points to a
 folder or a single file in object storage. Recipients can open the link
-without an account. Signed-in users can find share links in the web interface;
-they cannot change the shares.
+without a packageR account, subject to the deployment's access rules.
+Signed-in users can find share links in the web interface; they cannot change
+the shares.
+
+A deployment can require sign-in for selected shares. The `public` segment in
+the API paths does not mean that access is anonymous. A share password is a
+separate check from the deployment's login rules.
 
 ## Package an object prefix
 
@@ -18,26 +23,27 @@ in `PACKAGE_R_ROOT`. The share path is relative to that scope:
 ./package-r shares add admin report /reports/report.tif
 ```
 
-On a server at `https://packages.example.org`, these links are
-`https://packages.example.org/share/public/` and
-`https://packages.example.org/share/report/`.
+On a server at `https://example.lab.platform.acme.com`, these links are
+`https://example.lab.platform.acme.com/share/public/` and `https://example.lab.platform.acme.com/share/report/`.
 
 A folder share lets visitors browse its contents and subfolders. A file share
 opens that file. Visitors cannot browse above the shared path.
 
-The package name is part of its URL. It must contain 1 to 20 lowercase letters,
-digits, dots, or hyphens.
+The package name is part of its URL. It must contain 1 to 40 lowercase letters,
+digits, dots, or hyphens. Shares with different names can use the same owner
+and path, with separate settings.
 
 Use `--description` to add a short label. Signed-in users see it with the
-share link in **Settings**.
+share link in **Settings**. If the share has a catalog, its STAC Collection
+uses the same description.
 
 Use `--expiration` to set the share lifetime. Use a positive number with days
 (`d`), calendar months (`m`), hours (`H`), or calendar years (`y`). For
 example, use `10d`, `2m`, `3H`, or `2y`. Leave it empty to create a share
 without an expiration.
 
-Anyone who knows the share URL can open it unless you set a password. Use a
-password when access must be limited to recipients who know it.
+Use a share password to limit access to recipients who know it. This adds a
+check to any access rules set by the deployment.
 
 ![Public share directory](../imgs/screenshots/vienna-s2l2a-26-directory.png)
 
@@ -51,8 +57,8 @@ Pass the password when you add the share:
 ```
 
 The browser asks for the password before it opens the package. API clients send
-it in `X-SHARE-PASSWORD`. Read passwords from a deployment secret and do not
-write them to logs.
+the URL-encoded password in `X-SHARE-PASSWORD`. Read passwords from a deployment
+secret and do not write them to logs.
 
 ## Use a direct object URL
 
@@ -64,6 +70,9 @@ To download a file, select it in the directory list, then select **Info**
 and **Show** next to **Presigned URL**.
 Open the displayed link to read the file directly from S3. Supported viewers
 also use presigned URLs for previews.
+
+The URL uses the configured storage backend's bucket and object key. Its host
+and path can differ from the public share or advertised S3 endpoint.
 
 ![Public file links](../imgs/screenshots/vienna-s2l2a-26-presign.png)
 
@@ -100,7 +109,8 @@ The example shows streets near Monaco from
 [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
 Previews use byte-range requests. If a size limit is reached, select fewer
-columns or use the metadata tab. For connection errors, see
+columns or use the metadata tab. If the map cannot load, the table remains
+available. For connection errors, see
 [browser access](configuration.md#browser-access).
 
 ## Publish a STAC-compatible Parquet catalog
@@ -109,6 +119,10 @@ The `vienna-s2l2a-26` example contains three Sentinel-2 Collection 1 Level-2A
 scenes from [Earth Search by Element 84](https://earth-search.aws.element84.com/v1/),
 clipped to Vienna. Its catalog follows the
 [STAC GeoParquet specification](https://github.com/radiantearth/stac-geoparquet-spec/blob/main/stac-geoparquet-spec.md).
+
+The screenshots and basic command below use the full `vienna-s2l2a-26` demo,
+including `rgb.tif`. The [public and composite exports](#describe-http-and-s3-access)
+use separate directories and catalogs to give RGB files different access rules.
 
 Place the Parquet catalog inside the shared directory. Each row needs `id`,
 STAC time data, and an `assets` JSON object with `href` values. The
@@ -161,3 +175,61 @@ Open the link to inspect the Item, its Vienna footprint, metadata, and assets in
 the configured STAC Browser.
 
 ![Vienna Sentinel-2 Item in STAC Browser](../imgs/screenshots/vienna-s2l2a-26-stac-browser.png)
+
+### Describe HTTP and S3 access
+
+Use `--stac-metadata` when a deployment needs HTTP token descriptions or S3
+alternate locations in its STAC documents. Pass one JSON object per share.
+These fields describe access; the gateway and S3 service enforce it.
+
+In the platform example, the anonymous `public` export contains the Vienna
+scenes without `rgb.tif`. The protected `composite` export contains only each
+scene's `rgb.tif`. Each export has its own `catalog.parquet`, with the same
+three scene IDs and acquisition times. Keep protected files outside every
+anonymous shared directory. Removing an asset from a catalog does not prevent
+access to the file through a share.
+
+For example, a gateway can expose `/mybucket/public` as the S3 bucket `public`:
+
+```bash
+./package-r shares add default public /mybucket/public \
+  --password= \
+  --description="Vienna Sentinel-2 scenes" \
+  --catalog-name=catalog.parquet \
+  --stac-metadata='{"s3":{"endpointUrl":"https://example.lab.platform.acme.com","bucket":"public","region":"eu-central-1"}}'
+```
+
+This example needs an existing `default` owner with scope `/` and
+`PACKAGE_R_ROOT=/`. The S3 endpoint must expose the share directory as the root
+of bucket `public` and permit unsigned reads. For a direct S3 endpoint, use this option only
+when the share covers the full bucket. The metadata cannot add a bucket
+prefix or change the endpoint's access policy.
+
+| STAC metadata field | Use |
+| --- | --- |
+| `httpAuth` | Add only when HTTP routes require a bearer token. |
+| `httpAuth.issuerUrl`, `httpAuth.audience` | Required when `httpAuth` is set. Describe the token issuer and accepted audience. |
+| `s3.endpointUrl`, `s3.bucket` | Required when `s3` is set. Give the client endpoint and bucket that expose the share root. |
+| `s3.region` | Optional S3 region; pass it when the endpoint uses one. |
+| `s3.auth` | Add only when the S3 alternate needs credentials. It uses the same fields as `httpAuth`. |
+| `s3.signingId` | Optional, with `s3.auth`. Use when the endpoint requires one fixed value as both the AWS access key ID and secret access key. |
+| `discoveryUrl` | Optional field in either auth object. It appears in the scheme description. |
+| `requiredScopes`, `requiredRoles` | Optional fields in either auth object. List only checks the gateway or S3 service applies. |
+| `loginScopes` | Optional field in either auth object. Describe scopes a client can request to get a token; these are not endpoint checks. |
+
+The renderer adds an S3 alternate for each relative asset without an existing
+S3 alternate. Asset mappings also apply to these paths. Absolute asset URLs
+do not produce new S3 alternates. With S3 metadata, the Collection includes
+the source Parquet catalog as an asset with HTTP and S3 URLs.
+
+For protected routes, `auth:refs` selects the declared scheme. Issuer,
+audience, scopes, roles, and discovery hints appear in its description;
+clients must obtain tokens separately. Issuer, discovery, and endpoint URLs
+must use HTTP(S) without credentials, a query, or a fragment. Pass policy
+metadata only, never tokens or client secrets.
+
+See the [rendered STAC documents](../examples/stac/index.md) and
+[ADR-002](../architecture/0002-publish-parquet-catalogs-as-stac.md#example-platform-with-keycloak)
+for the `example` lab on a platform protected by Keycloak. The lab endpoint is
+`https://example.lab.platform.acme.com`, with token audience `example`. The ADR
+includes the command for the protected `composite` share and its gateway rules.

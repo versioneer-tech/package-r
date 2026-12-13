@@ -8,6 +8,11 @@ info:
 
     A deployment can add a path prefix with `PACKAGE_R_BASEURL`. Object path
     segments must be URL-encoded while `/` remains the path separator.
+
+    Share and catalog routes do not need a packageR session token. They can
+    require a share password. A deployment gateway can also require a session
+    or bearer token for selected shares; those rules are deployment-specific
+    and are not represented by this specification's security schemes.
 servers:
   - url: http://127.0.0.1:8888
     description: Local packageR server
@@ -415,6 +420,8 @@ paths:
         - $ref: "#/components/parameters/Checksum"
         - $ref: "#/components/parameters/Presign"
         - $ref: "#/components/parameters/Follow"
+        - $ref: "#/components/parameters/FollowRedirect"
+        - $ref: "#/components/parameters/Preview"
       responses:
         "200":
           description: File metadata or a directory listing.
@@ -436,6 +443,7 @@ paths:
       tags: [Shares]
       operationId: inspectPublicShareResource
       summary: Inspect a public share resource without a response body
+      description: File requests with `presign=true` return 400. Use GET to request a presigned URL.
       security:
         - {}
         - SharePassword: []
@@ -443,11 +451,13 @@ paths:
         - $ref: "#/components/parameters/Checksum"
         - $ref: "#/components/parameters/Presign"
         - $ref: "#/components/parameters/Follow"
+        - $ref: "#/components/parameters/FollowRedirect"
+        - $ref: "#/components/parameters/Preview"
       responses:
         "200":
           description: Resource is available.
-        "307":
-          $ref: "#/components/responses/PresignedRedirect"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -543,7 +553,7 @@ components:
       type: apiKey
       in: header
       name: X-SHARE-PASSWORD
-      description: URL-encoded password for a protected public share.
+      description: URL-encoded share password. Required separately from any gateway authentication.
 
   parameters:
     ObjectPath:
@@ -597,6 +607,14 @@ components:
       in: query
       required: false
       description: Return a 307 redirect when `presign` is true.
+      schema:
+        type: boolean
+        default: false
+    Preview:
+      name: preview
+      in: query
+      required: false
+      description: Add a STAC Browser URL when the share has a catalog and a browser URL is configured.
       schema:
         type: boolean
         default: false

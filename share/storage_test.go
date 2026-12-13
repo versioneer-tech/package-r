@@ -25,10 +25,6 @@ func (b *readOnlyExpirationBackend) GetByHash(hash string) (*Link, error) {
 	return nil, appErrors.ErrNotExist
 }
 
-func (b *readOnlyExpirationBackend) GetPermanent(string, uint) (*Link, error) {
-	return nil, appErrors.ErrNotExist
-}
-
 func (b *readOnlyExpirationBackend) Save(*Link) error   { return nil }
 func (b *readOnlyExpirationBackend) Update(*Link) error { return nil }
 

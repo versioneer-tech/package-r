@@ -15,33 +15,14 @@ export AWS_ENDPOINT_URL='https://<your-s3-endpoint>'
 For AWS S3, run `unset AWS_ENDPOINT_URL`. The examples use a bucket named
 `data`; replace that name with your bucket.
 
-Or start local S3 storage. Install [rclone](https://rclone.org/downloads/)
-1.76 and run this in a separate terminal:
-
-```bash
-mkdir -p local-s3/data
-rclone serve s3 ./local-s3 \
-  --addr 127.0.0.1:19100 \
-  --auth-key my-access-key,my-secret-key \
-  --config /dev/null
-```
-
-Keep rclone running. The `local-s3/data` directory is the `data` bucket.
-Put files there to make them available to packageR.
-
-In the packageR terminal, set the local connection details:
-
-```bash
-export AWS_ACCESS_KEY_ID=my-access-key
-export AWS_SECRET_ACCESS_KEY=my-secret-key
-export AWS_REGION=us-east-1
-export AWS_ENDPOINT_URL=http://127.0.0.1:19100
-```
+For development or a local demo, use the
+[local setup in README](https://github.com/versioneer-tech/package-r/blob/main/README.md#build-and-run).
 
 ## Binary
 
 The Linux AMD64 binary is built on Ubuntu 24.04. It needs glibc 2.38 or newer
-and libstdc++ with `GLIBCXX_3.4.32` support. Use [Docker](#docker) on other hosts.
+and libstdc++ with `GLIBCXX_3.4.32` support. Use [Docker](#docker) if the host
+libraries do not meet these requirements.
 
 Download and unpack the latest stable release:
 
@@ -76,7 +57,7 @@ The public package is available without an account at
 The image includes the required libraries. Use the same image and volume for
 setup and startup. The volume keeps the database and caches between runs.
 
-This Linux example uses [host networking](https://docs.docker.com/engine/network/drivers/host/)
+This example uses [docker host networking](https://docs.docker.com/engine/network/drivers/host/)
 so packageR and the browser can reach S3 at the same address. Signed download
 URLs also use this address.
 

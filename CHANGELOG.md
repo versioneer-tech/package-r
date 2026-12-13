@@ -15,6 +15,16 @@ now-deprecated File Browser project is no longer maintained.
 Existing capabilities, including package sharing and dynamic STAC APIs, remain.
 See the [documentation](docs/index.md) for details.
 
+## vnext.1.4.0 - not released yet
+
+- add optional STAC authentication metadata, S3 storage schemes, and alternate asset URLs
+
+- use share descriptions for STAC Collections and keep Item links and mapped asset paths consistent
+
+- improve Parquet and GeoParquet loading, empty, and error states
+
+- documentation update to clarify platform access rules, share configuration, and local setup
+
 ## vnext.1.3.0 - 2026-12-12
 
 - established parquet file preview support #29

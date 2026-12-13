@@ -66,8 +66,10 @@ var catalogHandler = withHashFile(func(w http.ResponseWriter, r *http.Request, d
 		RequestPath:     cf.File.Path,
 		AssetsURL:       assetsURL,
 		CatalogEndpoint: catalogEndpoint,
+		CollectionID:    parts[0],
 		SharePath:       cf.SharePath,
 		AssetMappings:   assetMappings,
+		STAC:            cf.STAC,
 	})
 	if err != nil {
 		return http.StatusInternalServerError, err
@@ -75,7 +77,7 @@ var catalogHandler = withHashFile(func(w http.ResponseWriter, r *http.Request, d
 
 	if cf.File.IsDir && path.Clean(cf.File.Path) == "/" {
 		rootEndpoint := localRequestURL(r, d.server.BaseURL, "/api/public/catalog/"+parts[0])
-		result = catalog.CollectionFromItems(parts[0], rootEndpoint, result)
+		result = catalog.CollectionFromItems(parts[0], rootEndpoint, cf.ShareDescription, result, cf.STAC, assetsURL, catalogPath)
 		return renderJSONWithContentType(w, result, "application/json; charset=utf-8")
 	}
 

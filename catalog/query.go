@@ -12,6 +12,7 @@ import (
 	"time"
 
 	appLogging "github.com/versioneer-tech/package-r/logging"
+	"github.com/versioneer-tech/package-r/share"
 )
 
 const defaultSTACVersion = "1.1.0"
@@ -66,8 +67,10 @@ type QueryOptions struct {
 	RequestPath     string
 	AssetsURL       string
 	CatalogEndpoint string
+	CollectionID    string
 	SharePath       string
 	AssetMappings   []AssetMapping
+	STAC            *share.STACMetadata
 }
 
 func relativeAssetPrefix(sharePath, requestPath string) string {
@@ -328,9 +331,29 @@ func itemSelfHref(entry map[string]interface{}, assetsURL, catalogEndpoint strin
 	return ""
 }
 
+func addItemLinks(entry map[string]interface{}, options *QueryOptions) {
+	links := []map[string]interface{}{}
+	if selfHref := itemSelfHref(entry, options.AssetsURL, options.CatalogEndpoint); selfHref != "" {
+		selfLink := map[string]interface{}{
+			"rel": "self", "href": selfHref, "type": "application/geo+json",
+		}
+		addHTTPLinkRef(selfLink, options.STAC)
+		links = append(links, selfLink)
+	}
+	if options.CollectionID != "" {
+		collectionLink := map[string]interface{}{
+			"rel": "collection", "href": strings.TrimRight(options.CatalogEndpoint, "/"), "type": "application/json",
+		}
+		addHTTPLinkRef(collectionLink, options.STAC)
+		links = append(links, collectionLink)
+		entry["collection"] = options.CollectionID
+	}
+	entry["links"] = links
+}
+
 // CollectionFromItems creates a static STAC Collection that links to the Items
 // returned by a catalog query.
-func CollectionFromItems(id, selfHref string, result map[string]interface{}) map[string]interface{} {
+func CollectionFromItems(id, selfHref, description string, result map[string]interface{}, metadata *share.STACMetadata, assetsURL, catalogPath string) map[string]interface{} {
 	items := collectionItems(result)
 	links := []map[string]interface{}{
 		{
@@ -357,12 +380,15 @@ func CollectionFromItems(id, selfHref string, result map[string]interface{}) map
 	}
 
 	spatial, temporal := collectionExtent(items)
-	return map[string]interface{}{
+	if description == "" {
+		description = "STAC catalog for the " + id + " share."
+	}
+	collection := map[string]interface{}{
 		"type":         "Collection",
 		"stac_version": collectionSTACVersion(result, items),
 		"id":           id,
 		"title":        id,
-		"description":  "STAC catalog for the " + id + " public share.",
+		"description":  description,
 		"license":      "various",
 		"extent": map[string]interface{}{
 			"spatial":  map[string]interface{}{"bbox": [][]float64{spatial}},
@@ -370,6 +396,8 @@ func CollectionFromItems(id, selfHref string, result map[string]interface{}) map
 		},
 		"links": links,
 	}
+	addCollectionSTACMetadata(collection, metadata, assetsURL, catalogPath)
+	return collection
 }
 
 func collectionItems(result map[string]interface{}) []map[string]interface{} {
@@ -636,6 +664,7 @@ FROM read_parquet(?)
 		}
 
 		normalizeItemProperties(entry)
+		addItemSTACMetadata(entry, options.STAC, options.AssetMappings)
 
 		if repo, ok := entry["repository"]; ok {
 			if props, ok := entry["properties"].(map[string]interface{}); ok {
@@ -644,21 +673,12 @@ FROM read_parquet(?)
 			delete(entry, "repository")
 		}
 
-		entry["links"] = []interface{}{}
-
 		delete(entry, "href")
 
 		rewriteAssetHrefs(entry, options.AssetsURL, options.SharePath, options.AssetMappings)
+		addHTTPItemRefs(entry, options.AssetsURL, options.STAC)
 
-		if selfHref := itemSelfHref(entry, options.AssetsURL, options.CatalogEndpoint); selfHref != "" {
-			entry["links"] = []map[string]interface{}{
-				{
-					"rel":  "self",
-					"href": selfHref,
-					"type": "application/geo+json",
-				},
-			}
-		}
+		addItemLinks(entry, options)
 
 		results = append(results, entry)
 	}

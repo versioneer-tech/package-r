@@ -14,7 +14,7 @@
           "AWS_ACCESS_KEY_ID": "my-access-key",
           "AWS_SECRET_ACCESS_KEY": "my-secret-key",
           "AWS_ENDPOINT_URL": "http://127.0.0.1:19100",
-          "AWS_REGION": "us-east-1",
+          "AWS_REGION": "eu-central-1",
           "RCLONE_CONFIG": "/dev/null",
           "XDG_CACHE_HOME": "${workspaceFolder}/.vscode/cache"
         }
@@ -35,7 +35,7 @@
           "AWS_ACCESS_KEY_ID": "my-access-key",
           "AWS_SECRET_ACCESS_KEY": "my-secret-key",
           "AWS_ENDPOINT_URL": "http://127.0.0.1:19100",
-          "AWS_REGION": "us-east-1",
+          "AWS_REGION": "eu-central-1",
           "RCLONE_CONFIG": "/dev/null",
           "XDG_CACHE_HOME": "${workspaceFolder}/.vscode/cache"
         }
@@ -55,7 +55,7 @@
           "AWS_ACCESS_KEY_ID": "my-access-key",
           "AWS_SECRET_ACCESS_KEY": "my-secret-key",
           "AWS_ENDPOINT_URL": "http://127.0.0.1:19100",
-          "AWS_REGION": "us-east-1",
+          "AWS_REGION": "eu-central-1",
           "RCLONE_CONFIG": "/dev/null",
           "XDG_CACHE_HOME": "${workspaceFolder}/.vscode/cache"
         }

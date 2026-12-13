@@ -119,7 +119,7 @@ spec:
             - name: XDG_CACHE_HOME
               value: /cache
             - name: AWS_REGION
-              value: us-east-1
+              value: eu-central-1
             - name: AWS_ACCESS_KEY_ID
               valueFrom:
                 secretKeyRef:
