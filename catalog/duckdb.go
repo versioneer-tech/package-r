@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -40,38 +41,35 @@ func InitDuckDB() {
 			return
 		}
 		extensionDir := filepath.Join(cacheDir, "package-r", "duckdb-extensions")
-		if mkdirErr := os.MkdirAll(extensionDir, 0o700); mkdirErr != nil {
-			dbErr = fmt.Errorf("create DuckDB extension cache: %w", mkdirErr)
-			return
-		}
-
-		connector, err := duckdb.NewConnector("?extension_directory="+url.QueryEscape(extensionDir), nil)
-		if err != nil {
-			dbErr = fmt.Errorf("duckdb connector error: %w", err)
-			return
-		}
-		database := sql.OpenDB(connector)
-		if err := loadHTTPFS(database); err != nil {
-			_ = database.Close()
-			dbErr = err
-			return
-		}
-		db = database
+		db, dbErr = openDuckDB(extensionDir)
 	})
 }
 
-func loadHTTPFS(database *sql.DB) error {
+func openDuckDB(extensionDir string) (*sql.DB, error) {
+	if err := os.MkdirAll(extensionDir, 0o700); err != nil {
+		return nil, fmt.Errorf("create DuckDB extension cache: %w", err)
+	}
+	connector, err := duckdb.NewConnector("?extension_directory="+url.QueryEscape(extensionDir)+"&autoinstall_known_extensions=false", nil)
+	if err != nil {
+		return nil, fmt.Errorf("duckdb connector error: %w", err)
+	}
+	database := sql.OpenDB(connector)
+	if err := loadHTTPFS(database, extensionDir); err != nil {
+		_ = database.Close()
+		return nil, err
+	}
+	return database, nil
+}
+
+func loadHTTPFS(database *sql.DB, extensionDir string) error {
+	extensionPath, err := bundledHTTPFS(extensionDir)
+	if err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
-	if err := execDuckDB(ctx, database, "load-httpfs", "LOAD httpfs"); err == nil {
-		return nil
-	}
-
-	if err := execDuckDB(ctx, database, "install-httpfs", "INSTALL httpfs"); err != nil {
-		return fmt.Errorf("install DuckDB httpfs extension: %w", err)
-	}
-	if err := execDuckDB(ctx, database, "load-httpfs", "LOAD httpfs"); err != nil {
+	if err := execDuckDB(ctx, database, "load-httpfs", "LOAD '"+strings.ReplaceAll(extensionPath, "'", "''")+"'"); err != nil {
 		return fmt.Errorf("load DuckDB httpfs extension: %w", err)
 	}
 	return nil

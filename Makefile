@@ -17,14 +17,18 @@ build-frontend: ## Build frontend
 	$Q cd frontend && pnpm install --frozen-lockfile && pnpm run build
 
 .PHONY: build-backend
-build-backend: | build-frontend ## Build backend and embed the current frontend bundle
+build-backend: prepare-httpfs | build-frontend ## Build backend and embed the current frontend bundle
 	$Q CGO_ENABLED=1 \
 	$(go) build -ldflags '$(LDFLAGS)' -o package-r
 
 .PHONY: build-backend-dev
-build-backend-dev: ## Build backend with filesystem frontend assets for local/dev harnesses
+build-backend-dev: prepare-httpfs ## Build backend with filesystem frontend assets for local/dev harnesses
 	$Q CGO_ENABLED=1 \
 	$(go) build -tags dev -ldflags '$(LDFLAGS)' -o package-r
+
+.PHONY: prepare-httpfs
+prepare-httpfs: ## Download and verify the DuckDB extension embedded in the binary
+	$Q python3 scripts/prepare_httpfs.py
 
 # ------------------------------------------------------------------------------
 # Test Targets
@@ -40,7 +44,7 @@ test: ## Run every test suite, including race detection and Chromium
 	$Q $(MAKE) --no-print-directory test-frontend
 
 .PHONY: setup-tests
-setup-tests: ## Install frontend test dependencies and download missing test data
+setup-tests: prepare-httpfs ## Install frontend test dependencies and download missing test data
 	$Q cd frontend && pnpm install --frozen-lockfile && \
 		if ! node scripts/check-playwright.mjs >/dev/null 2>&1; then \
 			pnpm exec playwright install --with-deps chromium && node scripts/check-playwright.mjs; \
@@ -55,15 +59,15 @@ test-check: ## Check C/C++ libraries, tools, and Chromium required by make test
 	$Q bash tests/check-tools.bash
 
 .PHONY: test-unit
-test-unit: ## Run Go unit tests
+test-unit: prepare-httpfs ## Run Go unit tests
 	$Q $(go) test -v ./...
 
 .PHONY: test-race
-test-race: ## Check shared HTTP, storage, authentication, and telemetry code for races
+test-race: prepare-httpfs ## Check shared HTTP, storage, authentication, and telemetry code for races
 	$Q CGO_ENABLED=1 $(go) test -race ./auth ./diskcache ./http ./logging ./metrics ./rclonefs
 
 .PHONY: performance
-performance: ## Run the timed public presign workloads on an idle host
+performance: prepare-httpfs ## Run the timed public presign workloads on an idle host
 	$Q CGO_ENABLED=1 $(go) test -tags loadtest ./http -run '^TestPublicSharePresignConcurrentHierarchy$$' -count=1 -v
 
 .PHONY: test-tooling
@@ -71,7 +75,7 @@ test-tooling: ## Check CI selection, secret scan boundaries, and release securit
 	$Q uv run --locked --only-group tools python -m unittest discover -s scripts/tests -v
 
 .PHONY: test-integration
-test-integration: ## Run API integration tests with local rclone S3
+test-integration: prepare-httpfs ## Run API integration tests with local rclone S3
 	$Q uv run --locked --only-group test tests/integration/run.bash
 
 .PHONY: test-frontend
@@ -118,7 +122,7 @@ security-verify: ## Check that the candidate matches its successful scan
 		--candidate dist/candidate --reports build/security
 
 .PHONY: vulncheck
-vulncheck: $(govulncheck) ## Check Go source for calls to known vulnerable code
+vulncheck: prepare-httpfs $(govulncheck) ## Check Go source for calls to known vulnerable code
 	$Q mkdir -p build/security
 	$Q set -o pipefail; CGO_ENABLED=1 $(govulncheck) ./... 2>&1 | tee build/security/govulncheck.txt
 
@@ -153,7 +157,7 @@ lint-frontend: ## Run frontend linters
 	$Q cd frontend && pnpm install --frozen-lockfile && pnpm run lint && pnpm run typecheck
 
 .PHONY: lint-backend
-lint-backend: fmt-check | $(golangci-lint) ## Check Go formatting and run backend linters
+lint-backend: prepare-httpfs fmt-check | $(golangci-lint) ## Check Go formatting and run backend linters
 	$Q $(golangci-lint) config verify
 	$Q $(golangci-lint) run -v
 

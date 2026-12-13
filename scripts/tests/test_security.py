@@ -68,6 +68,8 @@ class SecurityGateTests(unittest.TestCase):
         self.candidate = self.root / "candidate"
         self.reports = self.root / "reports"
         (self.source / "frontend").mkdir(parents=True)
+        (self.source / "catalog").mkdir()
+        shutil.copyfile(Path(__file__).resolve().parents[2] / "catalog/httpfs.json", self.source / "catalog/httpfs.json")
         self.candidate.mkdir()
         self.reports.mkdir()
         (self.source / "go.mod").write_text("module example.com/test-app\n\ngo 1.27.0\n")

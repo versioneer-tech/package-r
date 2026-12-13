@@ -85,6 +85,7 @@ def inputs(source: Path, destination: Path) -> None:
     (destination / "frontend").mkdir(parents=True, exist_ok=True)
     for filename in ("go.mod", "go.sum"):
         shutil.copyfile(source / filename, destination / "go" / filename)
+    shutil.copyfile(source / "catalog/httpfs.json", destination / "go/httpfs.json")
     shutil.copyfile(source / "frontend/package.json", destination / "frontend/package.json")
     lock = (source / "frontend/pnpm-lock.yaml").read_text()
     application_documents = []

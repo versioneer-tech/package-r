@@ -46,7 +46,7 @@ uv supplies the `docs`, `tools`, and `test` groups in `.venv`.
 
 | Task | Prerequisites |
 | --- | --- |
-| Go build, unit tests, or race checks | Go from [go.mod](go.mod), a C/C++ toolchain, and binutils. DuckDB needs CGO. The full suite and release binary need glibc 2.38 or newer and libstdc++ with `GLIBCXX_3.4.32` support. |
+| Go build, unit tests, or race checks | Go from [go.mod](go.mod), a C/C++ toolchain, binutils, and Python 3.11 or newer. DuckDB needs CGO. The full suite and release binary need glibc 2.38 or newer and libstdc++ with `GLIBCXX_3.4.32` support. |
 | Frontend build or lint | Node.js and pnpm from [frontend/package.json](frontend/package.json). Allowed dependency build scripts are in [pnpm-workspace.yaml](frontend/pnpm-workspace.yaml). |
 | Documentation and repository tools | Python 3.11 or newer and [uv](https://docs.astral.sh/uv/getting-started/installation/). Run `uv sync --locked`; no environment activation is needed. |
 | Local app, API, or browser tests | rclone 1.76 or newer for loopback S3, plus curl and jq. Set `RCLONE_BIN` to an absolute path if needed. No cloud account is used. |
@@ -70,6 +70,12 @@ Build the frontend and embed it in `./package-r`:
 make build
 ./package-r version
 ```
+
+Make downloads the signed DuckDB `httpfs` extension for the build host and
+checks its fixed checksums before embedding it. The pins and license are in
+[catalog/httpfs.json](catalog/httpfs.json) and must match the DuckDB release in
+`go.mod`. Build preparation needs network access once. Before direct Go
+commands, run `make prepare-httpfs`; a valid archive is reused offline.
 
 For a local run, start loopback S3 in a separate terminal:
 

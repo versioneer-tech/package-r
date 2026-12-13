@@ -55,8 +55,8 @@ that merge rule. See the [test guide](tests/README.md) for suite scope.
 ### Candidate build
 
 `make candidate` uses frozen frontend dependencies, embeds the frontend in the
-Go binary, and builds the Linux AMD64 OCI image. DuckDB requires CGO. Files are
-saved under `dist/candidate/`:
+Go binary with its signed DuckDB `httpfs` extension, and builds the Linux AMD64
+OCI image. DuckDB requires CGO. Files are saved under `dist/candidate/`:
 
 | File | Contents |
 | --- | --- |
@@ -120,6 +120,10 @@ The image and binary inventories must identify DuckDB's driver, bindings,
 and Linux AMD64 native module for the same DuckDB release. Bindings and native
 module versions must match; both Go SBOMs and the summary record the native
 module. These checks do not scan DuckDB's C++ code or extensions separately.
+The candidate retains `httpfs` version, platform, archive and extracted-file
+checksums, and license in `inputs/go/httpfs.json`. Runtime loading checks the
+bundled checksums and DuckDB verifies the extension signature. Automatic
+extension downloads are disabled.
 
 ### Temporary vulnerability exceptions
 

@@ -249,6 +249,7 @@ package_r_url="http://127.0.0.1:${package_r_port}"
 log "Building the Go backend"
 (
   cd "${REPO_ROOT}"
+  python3 scripts/prepare_httpfs.py
   CGO_ENABLED=1 go build -tags dev -o "${tmp_dir}/package-r" .
 )
 

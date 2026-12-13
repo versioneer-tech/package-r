@@ -44,6 +44,7 @@ dist/
 
 # Project-local generated files
 /package-r
+/catalog/httpfs.duckdb_extension.gz
 
 # Frontend build and test artifacts
 /frontend/dist/*

@@ -41,6 +41,9 @@ also run on its own:
 | `make test-integration` | API operations through local rclone S3 |
 | `make test-frontend` | Playwright Chromium browser tests |
 
+Go tests include a catalog read over loopback HTTP with the bundled `httpfs`
+extension and a new cache, plus recovery from an incomplete cached extension.
+
 ### Test data
 
 API and browser tests copy `tests/data` to a temporary directory and use local

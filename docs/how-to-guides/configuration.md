@@ -93,10 +93,11 @@ space. Storage initialization fails if it is not available.
 
 DuckDB uses the same cache root. With the example above, its `httpfs` extension
 is stored under `/var/cache/package-r/package-r/duckdb-extensions`. The first
-catalog query downloads the extension if it is not cached. A writable
-temporary volume is sufficient. A persistent volume avoids downloading it
-again after each restart. Catalog storage must support ranged `GET` requests
-and may receive `HEAD` requests.
+catalog query extracts the bundled extension into this directory. packageR
+checks the cached file and replaces it if its checksum is incorrect. A writable
+temporary volume is sufficient; an empty cache needs no extension download.
+Catalog storage must support ranged `GET` requests and may receive `HEAD`
+requests.
 
 ### Storage root
 
