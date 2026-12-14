@@ -58,7 +58,7 @@ An explicit mapping is part of one share. Set it when you add the share. The
 
 ```bash
 ./package-r shares add admin my-share / \
-  --catalog-name=openaerialmap-assets.parquet \
+  --catalog-name=catalog.parquet \
   --asset-mappings='[{"from":"s3://data/","to":"."}]'
 ```
 

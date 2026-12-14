@@ -62,9 +62,6 @@ reports, and release checks.
 
 ## Thanks
 
-The OpenAerialMap sample images are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-
 packageR is based on the now-deprecated
 [File Browser](https://github.com/filebrowser/filebrowser) project and still
 uses many of its dependencies. It relies heavily on

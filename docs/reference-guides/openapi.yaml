@@ -584,7 +584,7 @@ components:
       description: Object path below the authenticated user's scope.
       schema:
         type: string
-      example: openaerialmap-assets.parquet
+      example: catalog.parquet
     PublicPath:
       name: path
       in: path
