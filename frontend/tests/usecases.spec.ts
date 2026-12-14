@@ -216,8 +216,8 @@ test.describe("packageR use-case UI", () => {
       const range = request.headers()["range"];
       if (
         request.method() === "GET" &&
-        new URL(response.url()).pathname.endsWith("/sample-files/sample.tif") &&
-        range
+        new URL(response.url()).pathname ===
+          "/my-bucket/sample-files/sample.tif"
       ) {
         objectGets.push({
           range,
@@ -246,9 +246,7 @@ test.describe("packageR use-case UI", () => {
     expect(objectGets.every(({ range }) => range?.startsWith("bytes="))).toBe(
       true
     );
-    expect(objectGets.every(({ status }) => [200, 206].includes(status))).toBe(
-      true
-    );
+    expect(objectGets.every(({ status }) => status === 206)).toBe(true);
     expect(
       objectGets.every(({ range, contentLength }) => {
         const match = /^bytes=(\d+)-(\d+)$/.exec(range ?? "");
@@ -259,6 +257,9 @@ test.describe("packageR use-case UI", () => {
         return contentLength === end - start + 1;
       })
     ).toBe(true);
+    expect(
+      objectGets.reduce((total, { contentLength }) => total + contentLength, 0)
+    ).toBeLessThan(objectSize);
   });
 
   test("renders authenticated shared data listing", async ({ page }) => {
@@ -556,7 +557,9 @@ test.describe("packageR use-case UI", () => {
 
     await page.getByRole("img", { name: "Home" }).click();
     await expect(page).toHaveURL(/\/files\/$/);
-    await expect(page.getByLabel("sample-files", { exact: true })).toBeVisible();
+    await expect(
+      page.getByLabel("sample-files", { exact: true })
+    ).toBeVisible();
   });
 
   test("keeps a public share read-only for an authenticated user", async ({

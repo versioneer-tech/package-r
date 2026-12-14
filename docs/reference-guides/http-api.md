@@ -262,7 +262,7 @@ Catalog queries have these requirements:
 ## STAC metadata
 
 Pass `--stac-metadata` as one JSON object when you add a share. These fields
-describe access through an external gateway and S3 service. They do not change
+describe the Collection title and access through an external gateway and S3 service. They do not change
 packageR authentication or the source Parquet catalog. See the
 [platform recipe](../examples/stac/index.md#example-platform-with-keycloak)
 for complete public and protected share commands.
@@ -273,6 +273,7 @@ explicit support for them.
 
 | STAC metadata field | Use |
 | --- | --- |
+| `title` | Optional readable Collection title. Defaults to the share ID. Item titles come from `properties.title` in the source catalog. |
 | `httpAuth` | Add only when HTTP routes require a bearer token. |
 | `httpAuth.issuerUrl`, `httpAuth.audience` | Required when `httpAuth` is set. Describe the token issuer and accepted audience. |
 | `httpAuth.identityRefs` | Optional list of names in `identities`. The HTTP bearer scheme references these alternative token sources. |

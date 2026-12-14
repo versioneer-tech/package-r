@@ -987,11 +987,24 @@ components:
 
     GeoJSONGeometry:
       type: object
-      required: [type, coordinates]
+      required: [type]
+      oneOf:
+        - properties:
+            type:
+              enum: [Point, MultiPoint, LineString, MultiLineString, Polygon, MultiPolygon]
+          required: [coordinates]
+        - properties:
+            type:
+              const: GeometryCollection
+          required: [geometries]
       properties:
         type:
           type: string
         coordinates: {}
+        geometries:
+          type: array
+          items:
+            $ref: "#/components/schemas/GeoJSONGeometry"
       additionalProperties: true
 
     Error:

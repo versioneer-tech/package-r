@@ -34,7 +34,8 @@ func TestPublicShareBypassesGeneratedUserDirBaseRules(t *testing.T) {
 	store := bolt.NewStorage(db)
 
 	set := &settings.Settings{
-		Key: []byte("test-key"),
+		Key:           []byte("test-key"),
+		CreateUserDir: true,
 	}
 	if err := store.Settings.Save(set); err != nil {
 		t.Fatal(err)

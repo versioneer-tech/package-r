@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/versioneer-tech/package-r/share"
 )
 
 func TestCollectionFromItems(t *testing.T) {
@@ -14,10 +16,14 @@ func TestCollectionFromItems(t *testing.T) {
 		"stac_version": "1.1.0",
 		"id":           "item-one",
 		"bbox":         []interface{}{16.1, 48.1, 16.6, 48.4},
-		"properties":   map[string]interface{}{"datetime": "2026-05-19T10:00:22Z"},
+		"properties":   map[string]interface{}{"datetime": "2026-05-19T10:00:22Z", "title": "Vienna crop"},
 		"links": []map[string]interface{}{{
 			"rel": "self", "href": "https://package.example/catalog/share/item-one/",
 		}},
+	}
+	metadata, err := share.ParseSTACMetadata(`{"title":"Vienna scenes"}`)
+	if err != nil {
+		t.Fatal(err)
 	}
 	collection := CollectionFromItems(
 		"share",
@@ -28,7 +34,7 @@ func TestCollectionFromItems(t *testing.T) {
 			"stac_version": "1.1.0",
 			"features":     []map[string]interface{}{item},
 		},
-		nil, "", "",
+		metadata, "", "",
 	)
 
 	encoded, err := json.Marshal(collection)
@@ -63,6 +69,9 @@ func TestCollectionFromItems(t *testing.T) {
 	if len(decoded.Links) != 2 || decoded.Links[1]["rel"] != "item" {
 		t.Fatalf("expected self and item links, got %#v", decoded.Links)
 	}
+	if collection["title"] != "Vienna scenes" || decoded.Links[1]["title"] != "Vienna crop" {
+		t.Fatalf("expected Collection and Item display titles: %s", encoded)
+	}
 }
 
 func TestCollectionFromItemsAcceptsDatabaseTimes(t *testing.T) {
@@ -78,6 +87,35 @@ func TestCollectionFromItemsAcceptsDatabaseTimes(t *testing.T) {
 	want := "2026-02-18T10:07:11Z"
 	if temporal[0][0] != want || temporal[0][1] != want {
 		t.Fatalf("expected temporal extent %q, got %#v", want, temporal)
+	}
+}
+
+func TestCatalogPreservesLicensing(t *testing.T) {
+	licenseLink := map[string]interface{}{"rel": "license", "href": "https://data.example/license"}
+	item := map[string]interface{}{
+		"id": "one", "properties": map[string]interface{}{"license": "CC-BY-4.0"},
+		"links": []map[string]interface{}{licenseLink, {"rel": "self", "href": "https://source.example/one"}},
+	}
+	addItemLinks(item, &QueryOptions{CatalogEndpoint: "https://package.example/catalog/share", CollectionID: "share"})
+	if got := itemLinks(item); len(got) != 3 || !reflect.DeepEqual(got[2], licenseLink) {
+		t.Fatalf("Item lost its license link: %#v", got)
+	}
+	result := map[string]interface{}{"features": []map[string]interface{}{item, item}}
+	metadata := &share.STACMetadata{HTTPAuth: &share.STACHTTPAuth{STACAuth: share.STACAuth{
+		IssuerURL: "https://identity.example", Audience: "share",
+	}}}
+	collection := CollectionFromItems("share", "https://package.example/catalog/share", "", result, metadata, "", "")
+	if collection["license"] != "CC-BY-4.0" {
+		t.Fatalf("Collection lost its shared license: %#v", collection["license"])
+	}
+	links := itemLinks(collection)
+	if len(links) != 4 || !reflect.DeepEqual(links[3], licenseLink) {
+		t.Fatalf("Collection must retain one license link: %#v", links)
+	}
+	result["features"] = []map[string]interface{}{item, {"properties": map[string]interface{}{"license": "MIT"}}}
+	collection = CollectionFromItems("share", "https://package.example/catalog/share", "", result, nil, "", "")
+	if collection["license"] != "other" {
+		t.Fatalf("different Item licenses must not become one shared license: %#v", collection["license"])
 	}
 }
 

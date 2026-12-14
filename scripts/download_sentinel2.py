@@ -24,7 +24,7 @@ from rasterio.transform import array_bounds
 from rasterio.warp import transform_bounds
 from rasterio.windows import Window, from_bounds, transform as window_transform
 
-from fixture_metadata import update_asset_metadata
+from fixture_metadata import normalize_item
 
 STAC_API_URL = "https://earth-search.aws.element84.com/v1"
 COLLECTION_ID = "sentinel-2-c1-l2a"
@@ -266,22 +266,6 @@ def download_file(session: requests.Session, source_url: str, destination: Path)
         temporary.unlink(missing_ok=True)
 
 
-def geometry_from_bounds(bounds):
-    west, south, east, north = bounds
-    return {
-        "type": "Polygon",
-        "coordinates": [
-            [
-                [west, south],
-                [east, south],
-                [east, north],
-                [west, north],
-                [west, south],
-            ]
-        ],
-    }
-
-
 def main():
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -312,16 +296,7 @@ def main():
             item_directory = OUTPUT_DIR / item.id
             item_directory.mkdir(parents=True, exist_ok=True)
             item_dict = item.to_dict()
-            item_dict["stac_extensions"] = [
-                extension
-                for extension in item_dict.get("stac_extensions", [])
-                if "/storage/" not in extension
-            ]
-            for property_name in list(item_dict.get("properties", {})):
-                if property_name.startswith("storage:"):
-                    del item_dict["properties"][property_name]
             local_assets = {}
-            item_bounds = None
 
             print(f"\nProcessing {item.id}...")
             for target_key, candidates in RASTER_ASSETS.items():
@@ -332,9 +307,7 @@ def main():
 
                 destination = item_directory / f"{target_key}.tif"
                 print(f"  Window-reading {source_key} -> {destination.name}")
-                bounds, projection = write_clipped_cog(asset.href, destination)
-                if item_bounds is None:
-                    item_bounds = bounds
+                _, projection = write_clipped_cog(asset.href, destination)
 
                 asset_dict = local_asset_metadata(item_dict["assets"][source_key])
                 asset_dict.update(projection)
@@ -376,13 +349,8 @@ def main():
                 "roles": ["metadata"],
             }
 
-            if item_bounds is None:
-                raise RuntimeError(f"no raster assets were produced for {item.id}")
-
             item_dict["assets"] = local_assets
-            item_dict["bbox"] = list(item_bounds)
-            item_dict["geometry"] = geometry_from_bounds(item_bounds)
-            update_asset_metadata(local_assets, OUTPUT_DIR)
+            normalize_item(item_dict, OUTPUT_DIR)
             processed_items.append(item_dict)
 
     print(f"\nWriting {CATALOG_PATH}...")

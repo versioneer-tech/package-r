@@ -38,8 +38,8 @@ digits, dots, or hyphens. Shares with different names can use the same owner
 and path, with separate settings.
 
 Use `--description` to add a short label. Signed-in users see it with the
-share link in **Settings**. If the share has a catalog, its STAC Collection
-uses the same description.
+share link in **Share Management**. If the share has a catalog, its STAC
+Collection uses the same description.
 
 Use `--expiration` to set the share lifetime. Use a positive number with days
 (`d`), calendar months (`m`), hours (`H`), or calendar years (`y`). For
@@ -211,6 +211,13 @@ clipped to Vienna. Its catalog follows the
 The screenshots and command below use the full `vienna-s2l2a-26` demo,
 including `rgb.tif`. The [public and composite exports](#describe-http-and-s3-access)
 use separate directories and catalogs to give RGB files different access rules.
+
+In a source checkout, [prepare the fixture](https://github.com/versioneer-tech/package-r/blob/main/tests/README.md#test-data),
+then upload it to the `data` bucket used above:
+
+```bash
+aws s3 cp tests/data/vienna-s2l2a-26/ s3://data/vienna-s2l2a-26/ --recursive
+```
 
 Use relative asset paths when possible. packageR also resolves root-relative,
 HTTP(S), and `s3://` paths that identify an object inside the share. External

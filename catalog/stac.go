@@ -226,7 +226,9 @@ func addCollectionSTACMetadata(collection map[string]interface{}, metadata *shar
 		addHTTPAuthSchemes(collection, schemes, metadata)
 		links, _ := collection["links"].([]map[string]interface{})
 		for _, link := range links {
-			addHTTPLinkRef(link, metadata)
+			if link["rel"] != "license" {
+				addHTTPLinkRef(link, metadata)
+			}
 		}
 	}
 	if metadata.S3 == nil || catalogPath == "" {

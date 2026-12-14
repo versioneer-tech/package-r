@@ -22,8 +22,9 @@ example:
 - `aws-access-key-id`
 - `aws-secret-access-key`
 
-Replace `my-bucket` and the region with your storage settings. Use the same
-image tag or digest in all containers.
+Replace `my-bucket` and the region with your storage settings. Put the files
+to share under `deliverables/` in that bucket. Use the same image tag or digest
+in all containers.
 
 ```yaml
 apiVersion: apps/v1
@@ -47,7 +48,7 @@ spec:
         fsGroup: 100
       initContainers:
         - name: configure
-          image: ghcr.io/versioneer-tech/package-r:latest
+          image: ghcr.io/versioneer-tech/package-r:vnext.1.4.0@sha256:b4ec80224f0681638fd00d42a0ac04d73cbd22cb7713c9e5211cbc6464938f95
           command: ["/package-r"]
           args:
             - config
@@ -61,7 +62,7 @@ spec:
             - name: state
               mountPath: /state
         - name: create-admin
-          image: ghcr.io/versioneer-tech/package-r:latest
+          image: ghcr.io/versioneer-tech/package-r:vnext.1.4.0@sha256:b4ec80224f0681638fd00d42a0ac04d73cbd22cb7713c9e5211cbc6464938f95
           command: ["/package-r"]
           args:
             - users
@@ -84,14 +85,14 @@ spec:
             - name: state
               mountPath: /state
         - name: create-share
-          image: ghcr.io/versioneer-tech/package-r:latest
+          image: ghcr.io/versioneer-tech/package-r:vnext.1.4.0@sha256:b4ec80224f0681638fd00d42a0ac04d73cbd22cb7713c9e5211cbc6464938f95
           command: ["/package-r"]
           args:
             - shares
             - add
             - admin
             - public
-            - /
+            - /deliverables
             - --password=$(SHARE_PASSWORD)
           env:
             - name: PACKAGE_R_DATABASE
@@ -106,7 +107,7 @@ spec:
               mountPath: /state
       containers:
         - name: package-r
-          image: ghcr.io/versioneer-tech/package-r:latest
+          image: ghcr.io/versioneer-tech/package-r:vnext.1.4.0@sha256:b4ec80224f0681638fd00d42a0ac04d73cbd22cb7713c9e5211cbc6464938f95
           env:
             - name: PACKAGE_R_DATABASE
               value: /state/package-r.db

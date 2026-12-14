@@ -6,10 +6,31 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fixture_metadata import update_asset_metadata
+from fixture_metadata import prune_source_metadata, update_asset_metadata
 
 
 class FixtureMetadataTests(unittest.TestCase):
+    def test_crop_omits_full_tile_metadata_and_unrelated_licenses(self):
+        item = {
+            "collection": "source-scenes",
+            "properties": {
+                "datetime": "2026-05-19T10:07:11Z", "platform": "sentinel-2b",
+                "created": "2026-05-19T15:08:22Z", "eo:cloud_cover": 11,
+                "proj:centroid": {"lat": 48.27, "lon": 16.88},
+                "s2:nodata_pixel_percentage": 28, "processing:software": {"source": "1"},
+                "proj:code": "EPSG:32633",
+            },
+            "assets": {"rgb": {"href": "scene/rgb.tif"}},
+        }
+        prune_source_metadata(item)
+        self.assertEqual(set(item["properties"]), {"datetime", "platform", "license", "description"})
+        self.assertNotIn("collection", item)
+        self.assertEqual(item["properties"]["datetime"], "2026-05-19T10:07:11Z")
+        self.assertEqual(len(item["links"]), 1)
+        item["assets"]["vienna_boundary"] = {"href": "vienna-boundary.geojson"}
+        prune_source_metadata(item)
+        self.assertEqual(len(item["links"]), 2)
+
     def test_local_bytes_replace_source_metadata_and_cover_generated_assets(self):
         with tempfile.TemporaryDirectory(prefix="test-fixture-metadata-") as directory:
             root = Path(directory)

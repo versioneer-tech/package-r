@@ -322,6 +322,7 @@ func itemSelfHref(entry map[string]interface{}, catalogEndpoint string) string {
 }
 
 func addItemLinks(entry map[string]interface{}, options *QueryOptions) {
+	sourceLinks := itemLinks(entry)
 	links := []map[string]interface{}{}
 	if selfHref := itemSelfHref(entry, options.CatalogEndpoint); selfHref != "" {
 		selfLink := map[string]interface{}{
@@ -337,6 +338,11 @@ func addItemLinks(entry map[string]interface{}, options *QueryOptions) {
 		addHTTPLinkRef(collectionLink, options.STAC)
 		links = append(links, collectionLink)
 		entry["collection"] = options.CollectionID
+	}
+	for _, link := range sourceLinks {
+		if link["rel"] == "license" {
+			links = append(links, link)
+		}
 	}
 	entry["links"] = links
 }
@@ -355,6 +361,12 @@ func CollectionFromItems(id, selfHref, description string, result map[string]int
 
 	for _, item := range items {
 		itemID, _ := item["id"].(string)
+		itemTitle := itemID
+		if properties, ok := item["properties"].(map[string]interface{}); ok {
+			if title, ok := properties["title"].(string); ok && title != "" {
+				itemTitle = title
+			}
+		}
 		for _, link := range itemLinks(item) {
 			if link["rel"] != "self" || link["href"] == "" {
 				continue
@@ -363,11 +375,13 @@ func CollectionFromItems(id, selfHref, description string, result map[string]int
 				"rel":   "item",
 				"href":  link["href"],
 				"type":  "application/geo+json",
-				"title": itemID,
+				"title": itemTitle,
 			})
 			break
 		}
 	}
+	license, licenseLinks := collectionLicensing(items)
+	links = append(links, licenseLinks...)
 
 	spatial, temporal := collectionExtent(items)
 	if description == "" {
@@ -379,15 +393,46 @@ func CollectionFromItems(id, selfHref, description string, result map[string]int
 		"id":           id,
 		"title":        id,
 		"description":  description,
-		"license":      "various",
+		"license":      license,
 		"extent": map[string]interface{}{
 			"spatial":  map[string]interface{}{"bbox": [][]float64{spatial}},
 			"temporal": map[string]interface{}{"interval": [][]interface{}{{temporal[0], temporal[1]}}},
 		},
 		"links": links,
 	}
+	if metadata != nil && metadata.Title != "" {
+		collection["title"] = metadata.Title
+	}
 	addCollectionSTACMetadata(collection, metadata, assetsURL, catalogPath)
 	return collection
+}
+
+func collectionLicensing(items []map[string]interface{}) (license string, links []map[string]interface{}) {
+	links = []map[string]interface{}{}
+	licenses := map[string]bool{}
+	licenseLinks := map[string]bool{}
+	for _, item := range items {
+		properties, _ := item["properties"].(map[string]interface{})
+		value, _ := properties["license"].(string)
+		licenses[value] = true
+		for _, link := range itemLinks(item) {
+			href, _ := link["href"].(string)
+			if link["rel"] == "license" && href != "" && !licenseLinks[href] {
+				links = append(links, link)
+				licenseLinks[href] = true
+			}
+		}
+	}
+	if len(licenses) == 1 {
+		for value := range licenses {
+			switch value {
+			case "", "various", "proprietary":
+			default:
+				return value, links
+			}
+		}
+	}
+	return "other", links
 }
 
 func collectionItems(result map[string]interface{}) []map[string]interface{} {

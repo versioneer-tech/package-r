@@ -18,7 +18,7 @@
         }
       ],
       "gsd": 10,
-      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/blue.tif?presign&followRedirect",
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/blue.tif?presign\u0026followRedirect",
       "proj:code": "EPSG:32633",
       "proj:shape": [
         2387,
@@ -58,7 +58,7 @@
         }
       },
       "gsd": 20,
-      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/cloud.tif?presign&followRedirect",
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/cloud.tif?presign\u0026followRedirect",
       "proj:code": "EPSG:32633",
       "proj:shape": [
         1194,
@@ -75,7 +75,7 @@
       "raster:bands": [
         {
           "data_type": "uint8",
-          "nodata": 0,
+          "nodata": 255,
           "spatial_resolution": 20
         }
       ],
@@ -95,7 +95,7 @@
           ]
         }
       },
-      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/granule_metadata.xml?presign&followRedirect",
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/granule_metadata.xml?presign\u0026followRedirect",
       "roles": [
         "metadata"
       ],
@@ -119,7 +119,7 @@
         }
       ],
       "gsd": 10,
-      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/green.tif?presign&followRedirect",
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/green.tif?presign\u0026followRedirect",
       "proj:code": "EPSG:32633",
       "proj:shape": [
         2387,
@@ -167,7 +167,7 @@
         }
       ],
       "gsd": 10,
-      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/nir.tif?presign&followRedirect",
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/nir.tif?presign\u0026followRedirect",
       "proj:code": "EPSG:32633",
       "proj:shape": [
         2387,
@@ -227,7 +227,7 @@
         }
       ],
       "gsd": 10,
-      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/overview.tif?presign&followRedirect",
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/overview.tif?presign\u0026followRedirect",
       "proj:code": "EPSG:32633",
       "proj:shape": [
         2387,
@@ -273,7 +273,7 @@
           ]
         }
       },
-      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/product_metadata.xml?presign&followRedirect",
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/product_metadata.xml?presign\u0026followRedirect",
       "roles": [
         "metadata"
       ],
@@ -297,7 +297,7 @@
         }
       ],
       "gsd": 10,
-      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/red.tif?presign&followRedirect",
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/red.tif?presign\u0026followRedirect",
       "proj:code": "EPSG:32633",
       "proj:shape": [
         2387,
@@ -336,7 +336,8 @@
           ]
         }
       },
-      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/snow.tif?presign&followRedirect",
+      "gsd": 20,
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/snow.tif?presign\u0026followRedirect",
       "proj:code": "EPSG:32633",
       "proj:shape": [
         1194,
@@ -353,7 +354,7 @@
       "raster:bands": [
         {
           "data_type": "uint8",
-          "nodata": 0,
+          "nodata": 255,
           "spatial_resolution": 20
         }
       ],
@@ -373,7 +374,7 @@
           ]
         }
       },
-      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/tileinfo_metadata.json?presign&followRedirect",
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/tileinfo_metadata.json?presign\u0026followRedirect",
       "roles": [
         "metadata"
       ],
@@ -389,7 +390,9 @@
         }
       },
       "description": "City of Vienna Open Government Data, CC BY 4.0",
-      "href": "https://example.lab.platform.acme.com/api/public/share/public/vienna-boundary.geojson?presign&followRedirect",
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/vienna-boundary.geojson?presign\u0026followRedirect",
+      "license": "CC-BY-4.0",
+      "proj:code": "EPSG:4326",
       "roles": [
         "metadata"
       ],
@@ -398,8 +401,8 @@
     }
   },
   "bbox": [
-    16.34339055064835,
-    48.10529168459065,
+    16.343388206159478,
+    48.10520174861492,
     16.586359695887285,
     48.32299359792704
   ],
@@ -408,24 +411,24 @@
     "coordinates": [
       [
         [
-          16.34339055064835,
-          48.10529168459065
+          16.343388206159478,
+          48.10520174861492
         ],
         [
           16.586359695887285,
-          48.10529168459065
+          48.10520174861492
         ],
         [
           16.586359695887285,
           48.32299359792704
         ],
         [
-          16.34339055064835,
+          16.343388206159478,
           48.32299359792704
         ],
         [
-          16.34339055064835,
-          48.10529168459065
+          16.343388206159478,
+          48.10520174861492
         ]
       ]
     ],
@@ -442,52 +445,27 @@
       "href": "https://example.lab.platform.acme.com/api/public/catalog/public",
       "rel": "collection",
       "type": "application/json"
+    },
+    {
+      "href": "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice",
+      "rel": "license",
+      "type": "application/pdf"
+    },
+    {
+      "href": "https://creativecommons.org/licenses/by/4.0/",
+      "rel": "license",
+      "type": "text/html"
     }
   ],
   "properties": {
-    "collection": "sentinel-2-c1-l2a",
     "constellation": "sentinel-2",
-    "created": "2026-05-19T15:08:22.305Z",
     "datetime": "2026-05-19T10:07:11.493Z",
-    "earthsearch:payload_id": "roda-sentinel-2-c1-l2a/workflow-sentinel-2-c1-l2a-to-stac/a320ab566c2723cd6256debcd7267e43",
-    "eo:cloud_cover": 11.111718,
-    "grid:code": "MGRS-33UXP",
+    "description": "Contains modified Copernicus Sentinel data 2026.",
     "instruments": [
       "msi"
     ],
-    "mgrs:grid_square": "XP",
-    "mgrs:latitude_band": "U",
-    "mgrs:utm_zone": 33,
+    "license": "other",
     "platform": "sentinel-2b",
-    "processing:software": {
-      "sentinel-2-c1-l2a-to-stac": "v2025.06.17"
-    },
-    "proj:centroid": {
-      "lat": 48.27536,
-      "lon": 16.88598
-    },
-    "proj:code": "EPSG:32633",
-    "s2:cloud_shadow_percentage": 6.328865,
-    "s2:datastrip_id": "S2B_OPER_MSI_L2A_DS_2BPS_20260519T135401_S20260519T100022_N05.12",
-    "s2:datatake_id": "GS2B_20260519T100019_048053_N05.12",
-    "s2:datatake_type": "INS-NOBS",
-    "s2:degraded_msi_data_percentage": 0.0618,
-    "s2:generation_time": "2026-05-19T13:54:01.000000Z",
-    "s2:high_proba_clouds_percentage": 6.707174,
-    "s2:medium_proba_clouds_percentage": 4.352837,
-    "s2:nodata_pixel_percentage": 28.166968,
-    "s2:not_vegetated_percentage": 20.142686,
-    "s2:processing_baseline": "05.12",
-    "s2:product_type": "S2MSI2A",
-    "s2:product_uri": "S2B_MSIL2A_20260519T100019_N0512_R122_T33UXP_20260519T135401.SAFE",
-    "s2:reflectance_conversion_factor": 0.978795679452533,
-    "s2:saturated_defective_pixel_percentage": 0,
-    "s2:snow_ice_percentage": 0.011261,
-    "s2:thin_cirrus_percentage": 0.051708,
-    "s2:tile_id": "S2B_OPER_MSI_L2A_TL_2BPS_20260519T135401_A048053_T33UXP_N05.12",
-    "s2:unclassified_percentage": 0.3059,
-    "s2:vegetation_percentage": 60.204935,
-    "s2:water_percentage": 1.837528,
     "storage:schemes": {
       "s3-export": {
         "bucket": "public",
@@ -496,22 +474,12 @@
         "type": "custom-s3"
       }
     },
-    "updated": "2026-05-19T15:08:22.305Z",
-    "view:azimuth": 287.6266377927321,
-    "view:incidence_angle": 8.715755509613022,
-    "view:sun_azimuth": 160.239680104773,
-    "view:sun_elevation": 60.399089271364105
+    "title": "Vienna crop · 2026-05-19 · Sentinel-2B · 33UXP"
   },
   "stac_extensions": [
     "https://stac-extensions.github.io/eo/v1.1.0/schema.json",
-    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
-    "https://stac-extensions.github.io/grid/v1.1.0/schema.json",
-    "https://stac-extensions.github.io/mgrs/v1.0.0/schema.json",
-    "https://stac-extensions.github.io/processing/v1.1.0/schema.json",
     "https://stac-extensions.github.io/projection/v2.0.0/schema.json",
     "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
-    "https://stac-extensions.github.io/sentinel-2/v1.0.0/schema.json",
-    "https://stac-extensions.github.io/view/v1.0.0/schema.json",
     "https://stac-extensions.github.io/storage/v2.0.0/schema.json",
     "https://stac-extensions.github.io/alternate-assets/v1.2.0/schema.json"
   ],

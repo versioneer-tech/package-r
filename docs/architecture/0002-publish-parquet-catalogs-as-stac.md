@@ -48,10 +48,10 @@ packageR resolves and rewrites an asset in this order:
 6. Leave the URL unchanged when it does not identify an object in the share.
 
 Path matching uses complete names: `data` does not match `database`.
-Relative and mapped paths cannot use `..` to leave the share. When the server
-root is `/`, packageR treats HTTP(S) URLs as external because they do not
-identify a bucket.
-An `s3://` URL includes the bucket, so packageR can resolve it in this mode.
+Relative and mapped paths cannot use `..` to leave the share. When the share
+path is `/`, packageR treats HTTP(S) URLs as external. Use an explicit mapping
+to resolve them in this case. An `s3://` URL includes the bucket, so packageR
+can resolve it at the share root.
 
 An explicit mapping is part of one share. Set it when you add the share. The
 `--asset-mappings` value is a JSON array:

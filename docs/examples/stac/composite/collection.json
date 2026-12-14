@@ -15,7 +15,7 @@
       "auth:refs": [
         "oauth2-token"
       ],
-      "href": "https://example.lab.platform.acme.com/api/public/share/composite/catalog.parquet?presign&followRedirect",
+      "href": "https://example.lab.platform.acme.com/api/public/share/composite/catalog.parquet?presign\u0026followRedirect",
       "roles": [
         "metadata"
       ],
@@ -75,7 +75,7 @@
     }
   },
   "id": "composite",
-  "license": "various",
+  "license": "other",
   "links": [
     {
       "auth:refs": [
@@ -91,7 +91,7 @@
       ],
       "href": "https://example.lab.platform.acme.com/api/public/catalog/composite?item=S2B_T33UXP_20260218T100524_L2A",
       "rel": "item",
-      "title": "S2B_T33UXP_20260218T100524_L2A",
+      "title": "Vienna RGB · 2026-02-18 · Sentinel-2B · 33UXP",
       "type": "application/geo+json"
     },
     {
@@ -100,7 +100,7 @@
       ],
       "href": "https://example.lab.platform.acme.com/api/public/catalog/composite?item=S2B_T33UXP_20260519T100022_L2A",
       "rel": "item",
-      "title": "S2B_T33UXP_20260519T100022_L2A",
+      "title": "Vienna RGB · 2026-05-19 · Sentinel-2B · 33UXP",
       "type": "application/geo+json"
     },
     {
@@ -109,8 +109,13 @@
       ],
       "href": "https://example.lab.platform.acme.com/api/public/catalog/composite?item=S2B_T33UWP_20260814T095452_L2A",
       "rel": "item",
-      "title": "S2B_T33UWP_20260814T095452_L2A",
+      "title": "Vienna RGB · 2026-08-14 · Sentinel-2B · 33UWP",
       "type": "application/geo+json"
+    },
+    {
+      "href": "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice",
+      "rel": "license",
+      "type": "application/pdf"
     }
   ],
   "stac_extensions": [
@@ -127,6 +132,6 @@
       "type": "custom-s3"
     }
   },
-  "title": "composite",
+  "title": "Vienna RGB composites",
   "type": "Collection"
 }

@@ -18,7 +18,7 @@ func init() {
 	sharesAddCmd.Flags().String("expiration", "", "share lifetime, e.g. 30d, 2m, 3H, or 1y")
 	sharesAddCmd.Flags().String("catalog-name", "", "relative catalog path inside the share")
 	sharesAddCmd.Flags().String("asset-mappings", "", "JSON array of catalog asset URL-to-path mappings")
-	sharesAddCmd.Flags().String("stac-metadata", "", "JSON object with per-share STAC authentication and S3 location metadata")
+	sharesAddCmd.Flags().String("stac-metadata", "", "JSON object with per-share STAC title, authentication, and S3 location metadata")
 }
 
 var sharesAddCmd = &cobra.Command{

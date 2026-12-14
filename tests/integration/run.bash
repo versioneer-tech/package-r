@@ -210,13 +210,15 @@ import shutil
 import sys
 from pathlib import Path
 
-import pyarrow as pa
 import pyarrow.parquet as pq
+import stac_geoparquet.arrow
+
+sys.path.insert(0, str(Path.cwd() / "scripts"))
+from fixture_metadata import normalize_item
 
 source_root, storage_root = map(Path, sys.argv[1:])
 source_catalog = source_root / (source_root.name + ".parquet")
 catalog = pq.read_table(source_catalog)
-assets = catalog.column("assets").combine_chunks()
 public_root = storage_root / "public"
 composite_root = storage_root / "composite"
 shutil.copytree(
@@ -230,12 +232,13 @@ for row in catalog.select(["assets"]).to_pylist():
     shutil.copy2(source_root / relative_path, destination)
 
 for export_root, include_rgb in ((public_root, False), (composite_root, True)):
-    fields = [field for field in assets.type if (field.name == "rgb") == include_rgb]
-    export_assets = pa.StructArray.from_arrays(
-        [assets.field(field.name) for field in fields], fields=fields,
-    )
-    export_catalog = catalog.set_column(catalog.schema.get_field_index("assets"), "assets", export_assets)
-    pq.write_table(export_catalog, export_root / "catalog.parquet")
+    items = list(stac_geoparquet.arrow.stac_table_to_items(catalog))
+    for item in items:
+        item["assets"] = {key: value for key, value in item["assets"].items()
+                          if (key == "rgb") == include_rgb}
+        normalize_item(item, export_root)
+    export_catalog = stac_geoparquet.arrow.parse_stac_items_to_arrow(items)
+    stac_geoparquet.arrow.to_parquet(export_catalog, export_root / "catalog.parquet")
 PY
 
 start_rclone
@@ -296,12 +299,12 @@ env -i "${common_env[@]}" "${tmp_dir}/package-r" shares add \
   >>"${tmp_dir}/init.log" 2>&1
 public_stac_metadata="$(python3 -c '
 import json, sys
-print(json.dumps({"s3": {"endpointUrl": sys.argv[1], "bucket": "public", "region": "eu-central-1"}}))
+print(json.dumps({"title": "Vienna Sentinel-2 scenes", "s3": {"endpointUrl": sys.argv[1], "bucket": "public", "region": "eu-central-1"}}))
 ' "${STAC_S3_ENDPOINT}")"
 composite_stac_metadata="$(python3 -c '
 import json, sys
 policy = {"issuerUrl": "https://identity.acme.com/realms/acme", "audience": "example"}
-print(json.dumps({"httpAuth": {**policy, "identityRefs": ["platform-identity"]},
+print(json.dumps({"title": "Vienna RGB composites", "httpAuth": {**policy, "identityRefs": ["platform-identity"]},
                   "identities": {"platform-identity": {
                       "discoveryUrl": policy["issuerUrl"] + "/.well-known/openid-configuration",
                       "tokenRequest": {"client_id": "eoapi", "scope": "openid s3_exports"}}},
@@ -541,17 +544,18 @@ stac-check "${catalog_url}" \
   --header X-SHARE-PASSWORD "${SHARE_PASSWORD}"
 item_url="$(python3 -c '
 import json, sys
+from urllib.parse import parse_qs, urlsplit
 value = json.load(open(sys.argv[1], encoding="utf-8"))
 assert value["type"] == "Collection" and value["id"] == sys.argv[2]
 assert value["stac_version"] == "1.1.0" and value["extent"]
 assert not value.get("stac_extensions")
 assert "auth:schemes" not in value and "storage:schemes" not in value
-assert len(value["links"]) == 4
+assert len(value["links"]) == 6
 self_links = [link for link in value["links"] if link["rel"] == "self"]
 assert len(self_links) == 1 and self_links[0]["href"] == sys.argv[4]
 items = [link for link in value["links"] if link["rel"] == "item"]
 assert len(items) == 3
-print(next(link["href"] for link in items if link.get("title") == sys.argv[3]))
+print(next(link["href"] for link in items if parse_qs(urlsplit(link["href"]).query).get("item") == [sys.argv[3]]))
 ' "${tmp_dir}/catalog.json" "${SHARE_NAME}" "${ITEM_ID}" "${catalog_url}")"
 item_content_type="$(curl_test -fsS -H "${share_password_header}" \
   --write-out '%{content_type}' \
@@ -567,7 +571,7 @@ import json, sys
 value = json.load(open(sys.argv[1], encoding="utf-8"))
 assert value["type"] == "Feature" and value["id"] == sys.argv[2]
 properties = value["properties"]
-assert properties["datetime"] and properties["collection"] == "sentinel-2-c1-l2a"
+assert properties["datetime"] and "collection" not in properties
 access_extensions = {
     "https://stac-extensions.github.io/" + name + "/" + version + "/schema.json"
     for name, version in (("authentication", "v1.2.0"), ("storage", "v2.0.0"), ("alternate-assets", "v1.2.0"))
@@ -577,7 +581,7 @@ assert "auth:schemes" not in properties and "storage:schemes" not in properties
 assert all("auth:refs" not in link for link in value["links"])
 assert all("auth:refs" not in asset and "alternate" not in asset for asset in value["assets"].values())
 assert value["collection"] == sys.argv[5]
-assert len(value["links"]) == 2 and value["links"][0]["href"] == sys.argv[3]
+assert len(value["links"]) == 4 and value["links"][0]["href"] == sys.argv[3]
 assert value["links"][1]["rel"] == "collection"
 assert value["links"][1]["href"] == sys.argv[4] + "/api/public/catalog/" + sys.argv[5]
 share_url = sys.argv[4] + "/api/public/share/" + sys.argv[5] + "/"
@@ -666,7 +670,8 @@ for source in [captured / "oidc-collection.json", *sorted(captured.glob("oidc-it
     properties = document if document["type"] == "Collection" else document["properties"]
     assert properties["auth:schemes"] == {"oauth2-token": scheme}, filename
     assert "storage:schemes" not in properties, filename
-    assert all(link["auth:refs"] == ["oauth2-token"] for link in document["links"]), filename
+    assert all(link["auth:refs"] == ["oauth2-token"] for link in document["links"]
+               if link["rel"] != "license"), filename
     for asset in document.get("assets", {}).values():
         assert asset["auth:refs"] == ["oauth2-token"] and "alternate" not in asset, filename
 PY
@@ -707,6 +712,7 @@ import hashlib
 import json
 import sys
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 captured = Path(sys.argv[1])
 examples = Path(sys.argv[2]) / "docs/examples/stac"
@@ -721,7 +727,7 @@ for name in ("public", "composite"):
     items = [link for link in links if link["rel"] == "item"]
     assert len(items) == 3, name
     sources = [(collection, "collection.json")]
-    sources.extend((captured / f"{name}-item-{index}.json", link["title"] + ".json")
+    sources.extend((captured / f"{name}-item-{index}.json", parse_qs(urlsplit(link["href"]).query)["item"][0] + ".json")
                    for index, link in enumerate(items, start=1))
     assert {filename for _, filename in sources} == set(expected), name
     for source, filename in sources:
@@ -736,6 +742,7 @@ for name in ("public", "composite"):
                     checksum = "1220" + hashlib.file_digest(asset_file, "sha256").hexdigest()
                 assert asset.pop("file:size") == path.stat().st_size, (filename, key, "size")
                 assert asset.pop("file:checksum") == checksum, (filename, key, "checksum")
+            actual["stac_extensions"].remove("https://stac-extensions.github.io/file/v2.1.0/schema.json")
         if actual != expected[filename]:
             difference = unified_diff(
                 json.dumps(expected[filename], indent=2, sort_keys=True).splitlines(keepends=True),

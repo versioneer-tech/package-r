@@ -58,6 +58,7 @@ type STACS3 struct {
 
 // STACMetadata supplies presentation data for a share's STAC documents.
 type STACMetadata struct {
+	Title      string                  `json:"title,omitempty"`
 	HTTPAuth   *STACHTTPAuth           `json:"httpAuth,omitempty"`
 	S3         *STACS3                 `json:"s3,omitempty"`
 	Identities map[string]STACIdentity `json:"identities,omitempty"`

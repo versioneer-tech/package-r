@@ -146,12 +146,13 @@ New local accounts can browse and download. To allow object changes, stop
 packageR and update the account in the same database used at startup:
 
 ```bash
-./package-r users update admin \
+./package-r users add admin '<password>' \
   --perm.create=true --perm.rename=true --perm.modify=true --perm.delete=true
 ```
 
-Grant only the actions the account needs. The process S3 policy must also
-allow those operations.
+This command also sets the account password to the supplied value. Grant only
+the actions the account needs. The process S3 policy must also allow those
+operations.
 
 ### Trusted identity header
 

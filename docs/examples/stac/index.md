@@ -75,7 +75,9 @@ access through a share.
 
 The platform creates the `default` owner with scope `/`, then calls `shares add`
 with the export name and share path. It sets `--catalog-name=catalog.parquet`,
-supplies the Collection description with `--description`, and passes `--stac-metadata`.
+supplies the Collection description with `--description`, and sets its readable
+title in `--stac-metadata`. Each source Item has a `properties.title` that names
+the crop or RGB export, acquisition date, satellite, and tile.
 It omits expiration and asset mappings and sets no packageR password. See the
 [metadata reference](../../reference-guides/http-api.md#stac-metadata)
 for the supported fields.
@@ -102,7 +104,7 @@ Add the share before startup:
   --password= \
   --description="Vienna Sentinel-2 scenes" \
   --catalog-name=catalog.parquet \
-  --stac-metadata='{"s3":{"endpointUrl":"https://example.lab.platform.acme.com","bucket":"public","region":"eu-central-1"}}'
+  --stac-metadata='{"title":"Vienna Sentinel-2 scenes","s3":{"endpointUrl":"https://example.lab.platform.acme.com","bucket":"public","region":"eu-central-1"}}'
 ```
 
 Check the S3 route with an unsigned request:
@@ -120,6 +122,7 @@ After the gateway rules are in place, add `composite` with this metadata:
   --description="Vienna RGB composites" \
   --catalog-name=catalog.parquet \
   --stac-metadata='{
+  "title": "Vienna RGB composites",
   "httpAuth": {
     "issuerUrl": "https://identity.acme.com/realms/acme",
     "audience": "example",
@@ -178,5 +181,4 @@ first request. Supply these through the platform's discovery service without
 tokens or client secrets.
 
 The [rendered examples above](#rendered-stac-examples) show both
-Collections and all six Items. Each Item links to its share Collection;
-the source scene's collection value stays in `properties.collection`.
+Collections and all six Items. Each Item links to its share Collection.
