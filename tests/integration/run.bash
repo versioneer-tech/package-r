@@ -703,12 +703,14 @@ done
 log "Checking checked-in STAC examples"
 python3 - "${tmp_dir}" "${REPO_ROOT}" "${package_r_url}" <<'PY'
 from difflib import unified_diff
+import hashlib
 import json
 import sys
 from pathlib import Path
 
 captured = Path(sys.argv[1])
 examples = Path(sys.argv[2]) / "docs/examples/stac"
+fixture = Path(sys.argv[2]) / "tests/data/vienna-s2l2a-26"
 package_r_url = sys.argv[3]
 
 for name in ("public", "composite"):
@@ -726,6 +728,14 @@ for name in ("public", "composite"):
         content = source.read_text(encoding="utf-8")
         content = content.replace(package_r_url, "https://example.lab.platform.acme.com")
         actual = json.loads(content)
+        if actual["type"] == "Feature":
+            for key, asset in actual["assets"].items():
+                path = fixture / ("vienna-boundary.geojson" if key == "vienna_boundary"
+                                  else actual["id"] + "/" + Path(asset["href"].split("?", 1)[0]).name)
+                with path.open("rb") as asset_file:
+                    checksum = "1220" + hashlib.file_digest(asset_file, "sha256").hexdigest()
+                assert asset.pop("file:size") == path.stat().st_size, (filename, key, "size")
+                assert asset.pop("file:checksum") == checksum, (filename, key, "checksum")
         if actual != expected[filename]:
             difference = unified_diff(
                 json.dumps(expected[filename], indent=2, sort_keys=True).splitlines(keepends=True),

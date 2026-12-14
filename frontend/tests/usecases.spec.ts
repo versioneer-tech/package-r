@@ -92,7 +92,7 @@ async function loginAsInitialUser(page: Page) {
   const authPage = new AuthPage(page);
   await authPage.goto();
   await authPage.loginAs("admin", "my-password");
-  await expect(page).toHaveTitle(/.*Files - packageR$/);
+  await expect(page).toHaveURL(/\/files\/$/);
 }
 
 async function expectImageLoaded(image: Locator) {
@@ -556,7 +556,7 @@ test.describe("packageR use-case UI", () => {
 
     await page.getByRole("img", { name: "Home" }).click();
     await expect(page).toHaveURL(/\/files\/$/);
-    await expect(page).toHaveTitle(/.*Files - packageR$/);
+    await expect(page.getByLabel("sample-files", { exact: true })).toBeVisible();
   });
 
   test("keeps a public share read-only for an authenticated user", async ({

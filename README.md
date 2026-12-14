@@ -53,8 +53,7 @@ The backend uses Go and CGO; the frontend uses Vue and pnpm. Run `make build`
 from the repository root to build the frontend and embed it in `./package-r`.
 
 See [Contributing](CONTRIBUTING.md) for prerequisites, local startup, tests,
-CI, and releases. [Tests and performance](tests/README.md) describes suite
-coverage and test data.
+CI, and releases.
 
 ## Security
 

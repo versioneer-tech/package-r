@@ -24,6 +24,8 @@ from rasterio.transform import array_bounds
 from rasterio.warp import transform_bounds
 from rasterio.windows import Window, from_bounds, transform as window_transform
 
+from fixture_metadata import update_asset_metadata
+
 STAC_API_URL = "https://earth-search.aws.element84.com/v1"
 COLLECTION_ID = "sentinel-2-c1-l2a"
 VIENNA_BBOX = (16.18, 48.11, 16.58, 48.32)
@@ -380,6 +382,7 @@ def main():
             item_dict["assets"] = local_assets
             item_dict["bbox"] = list(item_bounds)
             item_dict["geometry"] = geometry_from_bounds(item_bounds)
+            update_asset_metadata(local_assets, OUTPUT_DIR)
             processed_items.append(item_dict)
 
     print(f"\nWriting {CATALOG_PATH}...")

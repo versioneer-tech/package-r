@@ -17,8 +17,6 @@
           "name": "B02"
         }
       ],
-      "file:checksum": "12202022a3ae32e3c22a140f89290244952e62ff515c1a82afe38829c51666820b82",
-      "file:size": 161075448,
       "gsd": 10,
       "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260218T100524_L2A/blue.tif?presign&followRedirect",
       "proj:code": "EPSG:32633",
@@ -59,8 +57,6 @@
           ]
         }
       },
-      "file:checksum": "1220a334d2e9d20db5ba7ce74b5537fa0bb4ebb40af6055854bd90e645f04c4fdc3f",
-      "file:size": 5964706,
       "gsd": 20,
       "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260218T100524_L2A/cloud.tif?presign&followRedirect",
       "proj:code": "EPSG:32633",
@@ -99,8 +95,6 @@
           ]
         }
       },
-      "file:checksum": "122004009f750efc0d40a14b81b4600126429a8193104edfe7a09d72699924a45aba",
-      "file:size": 374417,
       "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260218T100524_L2A/granule_metadata.xml?presign&followRedirect",
       "roles": [
         "metadata"
@@ -124,8 +118,6 @@
           "name": "B03"
         }
       ],
-      "file:checksum": "1220f7a2b3424859ff9da7da1df138043d22bb8da4200cecbe0f0bf28a6648526868",
-      "file:size": 160641993,
       "gsd": 10,
       "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260218T100524_L2A/green.tif?presign&followRedirect",
       "proj:code": "EPSG:32633",
@@ -174,8 +166,6 @@
           "name": "B08"
         }
       ],
-      "file:checksum": "1220d9e761a1b969046e9194ea2943aa0249be7bf4e7f91e6db4714385f7336a1489",
-      "file:size": 163508963,
       "gsd": 10,
       "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260218T100524_L2A/nir.tif?presign&followRedirect",
       "proj:code": "EPSG:32633",
@@ -236,8 +226,6 @@
           "name": "B02"
         }
       ],
-      "file:checksum": "122069e602ce555c09b6e166221f22890211d1e99dff08d9a3244e7d766b936fc413",
-      "file:size": 125710497,
       "gsd": 10,
       "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260218T100524_L2A/overview.tif?presign&followRedirect",
       "proj:code": "EPSG:32633",
@@ -285,8 +273,6 @@
           ]
         }
       },
-      "file:checksum": "1220243f6a9dfcc6f3e66beab2df77aab3ba5e28385c9b1b44ebb68a3a451336974d",
-      "file:size": 55103,
       "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260218T100524_L2A/product_metadata.xml?presign&followRedirect",
       "roles": [
         "metadata"
@@ -310,8 +296,6 @@
           "name": "B04"
         }
       ],
-      "file:checksum": "12200c2a3a18296bc6b5b87c7c557d981f3b094b996aba31b6b8f20fef5fb04e6c1e",
-      "file:size": 161004387,
       "gsd": 10,
       "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260218T100524_L2A/red.tif?presign&followRedirect",
       "proj:code": "EPSG:32633",
@@ -352,8 +336,6 @@
           ]
         }
       },
-      "file:checksum": "12207976fef000f6bcbc8e4346b095348d7fafa4f1dcb8e1950c79e5e3ceec7bf167",
-      "file:size": 969516,
       "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260218T100524_L2A/snow.tif?presign&followRedirect",
       "proj:code": "EPSG:32633",
       "proj:shape": [
@@ -391,8 +373,6 @@
           ]
         }
       },
-      "file:checksum": "1220ce133563b82eac21c22be6ca82484ff9013897d86158b8d3afd45058146b9f31",
-      "file:size": 1525,
       "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260218T100524_L2A/tileinfo_metadata.json?presign&followRedirect",
       "roles": [
         "metadata"

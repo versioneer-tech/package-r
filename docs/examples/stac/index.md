@@ -65,9 +65,7 @@ physical bucket:
 Exports can use separate physical buckets or different prefixes in one bucket,
 as here; the gateway exposes each export as a virtual bucket.
 
-The `public` export contains three Vienna Sentinel-2 scenes without `rgb.tif`
-files. The separate `composite` export contains one RGB Item per scene. Both
-catalogs use the same scene IDs and acquisition times. Assets use safe paths
+Assets use safe paths
 relative to the export root, such as
 `./S2B_T33UXP_20260218T100524_L2A/overview.tif` and
 `./S2B_T33UXP_20260218T100524_L2A/rgb.tif`.

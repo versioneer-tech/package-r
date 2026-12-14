@@ -152,8 +152,9 @@ available. For connection errors, see
 ## Publish a STAC-compatible Parquet catalog
 
 Put a Parquet catalog inside the shared directory and set `--catalog-name`
-when you add the share. Each row describes one Item and its assets. This small
-example uses the `data` bucket and `admin` owner from
+when you add the share. Each row describes one Item and its assets. The
+[HTTP API](../reference-guides/http-api.md#public-catalogs) lists supported
+fields and limits. This example uses the `data` bucket and `admin` owner from
 [Download and run](get-started.md). It needs Python with PyArrow, the AWS CLI,
 and jq.
 
@@ -210,11 +211,6 @@ clipped to Vienna. Its catalog follows the
 The screenshots and command below use the full `vienna-s2l2a-26` demo,
 including `rgb.tif`. The [public and composite exports](#describe-http-and-s3-access)
 use separate directories and catalogs to give RGB files different access rules.
-
-Place the Parquet catalog inside the shared directory. Each row needs `id`,
-STAC time data, and an `assets` JSON object with `href` values. The
-[HTTP API](../reference-guides/http-api.md#public-catalogs) lists all supported
-fields and limits.
 
 Use relative asset paths when possible. packageR also resolves root-relative,
 HTTP(S), and `s3://` paths that identify an object inside the share. External

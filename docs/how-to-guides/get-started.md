@@ -44,13 +44,11 @@ export PACKAGE_R_DATABASE=./package-r.db
 ```
 
 Open `http://127.0.0.1:8888` and sign in with `admin` and your chosen password.
-The account can browse and download. This setup creates no public share.
+The account can browse and download.
 See [write permissions](configuration.md#write-permissions) to allow changes
 and [sharing](share-and-preview-data.md) to publish a selected directory.
 
 For later runs, set the same `PACKAGE_R_DATABASE` path and run `./package-r`.
-See [share maintenance](share-and-preview-data.md#maintain-a-share) to change
-or remove a share.
 
 ## Docker
 

@@ -15,7 +15,7 @@ deployment. Use the directory list or breadcrumb path to navigate.
 
 ## Inspect and download an object
 
-Open a file to use its viewer. The path stays below the header in each viewer.
+Open a file to use its viewer.
 To inspect a file, select it in the directory list, then use **Info** to see
 its name, size, modification time, type, checksums, and presigned URL when available.
 
