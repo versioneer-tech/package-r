@@ -54,10 +54,11 @@ def require_protected_branch(repository):
     branch = api(f"repos/{repository}/branches/{quote(default_branch, safe='')}")
     if branch.get("protected") is not True:
         raise ValueError("The default branch must be protected before publication")
+    return default_branch
 
 
 def select(repository, commit, current_run, wait_seconds, report):
-    require_protected_branch(repository)
+    branch = require_protected_branch(repository)
     # A publication retry can reuse full Tests from an earlier release attempt.
     release_failures = []
     for run in pages(
@@ -85,7 +86,7 @@ def select(repository, commit, current_run, wait_seconds, report):
                 f"repos/{repository}/actions/workflows/pr.yaml/runs?head_sha={quote(commit)}",
                 "workflow_runs",
             )
-            if run["head_sha"] == commit and run["head_branch"] == "main"
+            if run["head_sha"] == commit and run["head_branch"] == branch
             and run["event"] in {"push", "workflow_dispatch"}
         ]
         pending = []

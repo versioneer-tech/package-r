@@ -90,9 +90,12 @@ All Trivy scans retain every severity and use this policy:
 | --- | --- |
 | CRITICAL, with or without a fix | Block |
 | HIGH with a fix | Block |
-| HIGH without a fix | Report separately |
+| HIGH without a fix | Report separately; acceptance needs an owner, reason, mitigation where possible, and review date |
 | MEDIUM, LOW, or UNKNOWN | Report |
 | Unsupported image OS, scanner error, or missing required inventory, report, or SBOM | Block |
+
+Maintainers record acceptance of unfixed HIGH findings. The scanner reports
+these findings but does not verify the acceptance records.
 
 Required inventories include image OS packages, the versioned Go standard
 library, and frontend production dependencies. All three reports and CycloneDX

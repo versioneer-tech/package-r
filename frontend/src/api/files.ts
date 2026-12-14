@@ -162,7 +162,9 @@ function moveCopy(
 
   for (const item of items) {
     const from = item.from;
-    const to = encodeURIComponent(removePrefix(item.to ?? ""));
+    const to = encodeURIComponent(
+      decodeURIComponent(removePrefix(item.to ?? ""))
+    );
     const url = `${from}?action=${
       copy ? "copy" : "rename"
     }&destination=${to}&override=${overwrite}&rename=${rename}`;

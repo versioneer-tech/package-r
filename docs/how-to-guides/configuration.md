@@ -140,6 +140,19 @@ database. The main process reads the result from that database.
 This is the packageR default. Create users with `package-r users add`.
 The web interface and HTTP API do not manage user records.
 
+### Write permissions
+
+New local accounts can browse and download. To allow object changes, stop
+packageR and update the account in the same database used at startup:
+
+```bash
+./package-r users update admin \
+  --perm.create=true --perm.rename=true --perm.modify=true --perm.delete=true
+```
+
+Grant only the actions the account needs. The process S3 policy must also
+allow those operations.
+
 ### Trusted identity header
 
 Use a header that contains the username. Include these options in the

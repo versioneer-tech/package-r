@@ -39,20 +39,14 @@ cleanup. Use the same path for setup and startup:
 ```bash
 export PACKAGE_R_DATABASE=./package-r.db
 ./package-r config init --root=data
-./package-r users add admin my-password \
-  --perm.create=true \
-  --perm.rename=true \
-  --perm.modify=true \
-  --perm.delete=true
-./package-r shares add admin my-share /
-
+./package-r users add admin 'choose-your-password'
 ./package-r
 ```
 
-Open `http://127.0.0.1:8888` and sign in with `admin` and `my-password`.
-Choose your own password before you expose the server. The share publishes
-the whole `data` bucket, including files added later. It is available at
-`http://127.0.0.1:8888/share/my-share/`.
+Open `http://127.0.0.1:8888` and sign in with `admin` and your chosen password.
+The account can browse and download. This setup creates no public share.
+See [write permissions](configuration.md#write-permissions) to allow changes
+and [sharing](share-and-preview-data.md) to publish a selected directory.
 
 For later runs, set the same `PACKAGE_R_DATABASE` path and run `./package-r`.
 See [share maintenance](share-and-preview-data.md#maintain-a-share) to change
@@ -75,10 +69,7 @@ docker volume create package-r-state
 docker run --rm -v package-r-state:/home/package-r "$image" \
   --database=/home/package-r/package-r.db config init --root=data
 docker run --rm -v package-r-state:/home/package-r "$image" \
-  --database=/home/package-r/package-r.db users add admin my-password \
-  --perm.create=true --perm.rename=true --perm.modify=true --perm.delete=true
-docker run --rm -v package-r-state:/home/package-r "$image" \
-  --database=/home/package-r/package-r.db shares add admin my-share /
+  --database=/home/package-r/package-r.db users add admin 'choose-your-password'
 
 docker run --rm --name package-r \
   --network host \
@@ -90,7 +81,7 @@ docker run --rm --name package-r \
   "$image"
 ```
 
-The browser and public-share URLs are the same as in the binary setup.
+Open the same browser URL and sign in with your chosen password.
 For hosted deployments, see the
 [Kubernetes operator guide](https://package-r.versioneer.at/latest/how-to-guides/kubernetes/)
 for an init-container example.

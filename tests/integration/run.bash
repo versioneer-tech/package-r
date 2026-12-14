@@ -203,8 +203,8 @@ tmp_dir="$(mktemp -d)"
 mkdir -p "${tmp_dir}/home" "${tmp_dir}/rclone/${BUCKET}"
 cp -R "${FIXTURE_DIR}/." "${tmp_dir}/rclone/${BUCKET}/"
 mkdir -p "${tmp_dir}/rclone/${BUCKET}/${DATASET}/mapped-assets/${ITEM_ID}"
-cp "${FIXTURE_DIR}/${DATASET}/${ITEM_ID}/overview.tif" \
-  "${tmp_dir}/rclone/${BUCKET}/${DATASET}/mapped-assets/${ITEM_ID}/overview.tif"
+cp -R "${FIXTURE_DIR}/${DATASET}/${ITEM_ID}/." \
+  "${tmp_dir}/rclone/${BUCKET}/${DATASET}/mapped-assets/${ITEM_ID}/"
 python3 - "${FIXTURE_DIR}/${DATASET}" "${tmp_dir}/rclone/${BUCKET}" <<'PY'
 import shutil
 import sys
@@ -423,7 +423,7 @@ missing_status="$(curl_test -sS -o /dev/null -w '%{http_code}' -H "${auth_header
 [[ ! -e "${backing_dir}/created.txt" ]]
 [[ ! -e "${backing_dir}/renamed.txt" ]]
 
-log "Checking two-chunk TUS upload through the VFS write cache"
+log "Checking resumed TUS upload through the VFS write cache"
 tus_path="/${BUCKET}/test-objects/chunked.txt"
 printf 'first chunk\n' >"${tmp_dir}/chunk-one.txt"
 printf 'second chunk\n' >"${tmp_dir}/chunk-two.txt"
@@ -445,9 +445,21 @@ curl_test -fsS -X PATCH -H "${auth_header}" \
   -H "Upload-Length: ${upload_size}" \
   --data-binary "@${tmp_dir}/chunk-one.txt" \
   "${package_r_url}/api/tus${tus_path}" >/dev/null
+curl_test -fsS -I -H "${auth_header}" \
+  "${package_r_url}/api/tus${tus_path}" >"${tmp_dir}/tus-resume-headers.txt"
+resume_offset="$(python3 - "${tmp_dir}/tus-resume-headers.txt" <<'PY'
+import sys
+from email.parser import Parser
+with open(sys.argv[1], encoding="utf-8") as response:
+    response.readline()
+    headers = Parser().parse(response)
+print(int(headers["Upload-Offset"]))
+PY
+)"
+[[ "${resume_offset}" == "${first_chunk_size}" ]]
 curl_test -fsS -X PATCH -H "${auth_header}" \
   -H 'Content-Type: application/offset+octet-stream' \
-  -H "Upload-Offset: ${first_chunk_size}" \
+  -H "Upload-Offset: ${resume_offset}" \
   -H "Upload-Length: ${upload_size}" \
   --data-binary "@${tmp_dir}/chunk-two.txt" \
   "${package_r_url}/api/tus${tus_path}" >/dev/null
@@ -577,6 +589,10 @@ print(value["assets"]["overview"]["href"])
 ' "${tmp_dir}/item.json" "${ITEM_ID}" "${item_url}" "${package_r_url}" "${SHARE_NAME}")"
 fetch_and_compare "${catalog_asset_url}" "${overview}" "${tmp_dir}/catalog-overview.tif" \
   -H "${share_password_header}"
+catalog_rgb_url="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["assets"]["rgb"]["href"])' \
+  "${tmp_dir}/item.json")"
+fetch_and_compare "${catalog_rgb_url}" "${FIXTURE_DIR}/${DATASET}/${ITEM_ID}/rgb.tif" \
+  "${tmp_dir}/catalog-rgb.tif" -H "${share_password_header}"
 
 mapped_item_url="${catalog_url}/mapped-assets/${ITEM_ID}/overview.tif"
 curl_test -fsS -H "${share_password_header}" "${mapped_item_url}" |

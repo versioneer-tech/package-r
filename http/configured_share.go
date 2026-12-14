@@ -34,7 +34,30 @@ var configuredShareGetsHandler = withUser(func(w http.ResponseWriter, r *http.Re
 		return http.StatusInternalServerError, err
 	}
 
-	configured := configuredSharesForUser(links, d.server.Root, d.user.Scope, d.Check)
+	ownerScopes := make(map[uint]string)
+	resolved := make([]*share.Link, 0, len(links))
+	for _, link := range links {
+		ownerScope, ok := ownerScopes[link.UserID]
+		if !ok {
+			owner, err := d.store.Users.Get(d.server.Root, link.UserID)
+			if errors.Is(err, appErrors.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return http.StatusInternalServerError, err
+			}
+			ownerScope = cleanAccessPath(owner.Scope)
+			ownerScopes[link.UserID] = ownerScope
+		}
+		// Stored paths use the owner's scope; compare them in the server root.
+		item := *link
+		item.Path = path.Join(ownerScope, cleanAccessPath(link.Path))
+		if link.CatalogURL != "" {
+			item.CatalogURL = path.Join(ownerScope, cleanAccessPath(link.CatalogURL))
+		}
+		resolved = append(resolved, &item)
+	}
+	configured := configuredSharesForUser(resolved, d.server.Root, d.user.Scope, d.Check)
 	return renderJSON(w, r, configured)
 })
 
@@ -53,14 +76,18 @@ func configuredSharesForUser(links []*share.Link, source, scope string, allowed 
 		if !allowed(requestPath) {
 			continue
 		}
+		catalog := ""
+		if link.CatalogURL != "" {
+			catalog = cleanAccessPath(strings.TrimPrefix(link.CatalogURL, scope))
+		}
 
 		configured = append(configured, configuredShare{
 			Hash:              link.Hash,
 			Source:            source,
-			Path:              link.Path,
+			Path:              requestPath,
 			Description:       link.Description,
 			Expire:            link.Expire,
-			Catalog:           link.CatalogURL,
+			Catalog:           catalog,
 			AssetMappings:     append([]share.CatalogAssetMapping(nil), link.AssetMappings...),
 			PasswordProtected: link.PasswordHash != "",
 			URL:               path.Join("/share", link.Hash) + "/",

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -211,18 +210,14 @@ func resourcePatchHandler(fileCache FileCache) handleFunc {
 		src := r.URL.Path
 		dst := r.URL.Query().Get("destination")
 		action := r.URL.Query().Get("action")
-		dst, err := url.QueryUnescape(dst)
 		if !d.CheckWrite(src) || !d.CheckWrite(dst) {
 			return http.StatusForbidden, nil
-		}
-		if err != nil {
-			return errToStatus(err), err
 		}
 		if dst == "/" || src == "/" {
 			return http.StatusForbidden, nil
 		}
 
-		err = checkParent(src, dst)
+		err := checkParent(src, dst)
 		if err != nil {
 			return http.StatusBadRequest, err
 		}

@@ -79,11 +79,11 @@ export AWS_ACCESS_KEY_ID=my-access-key
 export AWS_SECRET_ACCESS_KEY=my-secret-key
 export AWS_REGION=eu-central-1
 export AWS_ENDPOINT_URL=http://127.0.0.1:19100
-mkdir -p build/dev
-./package-r --database=build/dev/package-r.db config init --root=data
-./package-r --database=build/dev/package-r.db users add admin my-password \
+mkdir -p local-state
+./package-r --database=local-state/package-r.db config init --root=data
+./package-r --database=local-state/package-r.db users add admin my-password \
   --perm.create=true --perm.rename=true --perm.modify=true --perm.delete=true
-./package-r --database=build/dev/package-r.db --address=127.0.0.1
+./package-r --database=local-state/package-r.db --address=127.0.0.1
 ```
 
 Open `http://127.0.0.1:8888` and sign in with `admin` and `my-password`.

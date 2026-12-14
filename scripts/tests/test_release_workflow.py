@@ -101,7 +101,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
         for name, changes, test_result, expected in cases:
             with self.subTest(case=name):
                 run = {
-                    "id": 1, "run_attempt": 1, "head_sha": COMMIT, "head_branch": "main",
+                    "id": 1, "run_attempt": 1, "head_sha": COMMIT, "head_branch": "release/main",
                     "status": "completed", "conclusion": "success", "event": "push",
                     "html_url": "https://example.com/test-run", **changes,
                 }

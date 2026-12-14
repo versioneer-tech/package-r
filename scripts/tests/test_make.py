@@ -66,7 +66,7 @@ class CleanupTests(unittest.TestCase):
             )
             retained = (
                 "frontend/dist/.gitkeep", "frontend/node_modules/package/index.js",
-                ".venv/bin/python", "local.db",
+                ".venv/bin/python", "local.db", "local-state/package-r.db",
                 "tests/data/vienna-s2l2a-26/vienna-s2l2a-26.parquet",
             )
             for filename in (*outputs, *retained):

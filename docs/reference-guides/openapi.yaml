@@ -789,6 +789,7 @@ components:
           type: string
         path:
           type: string
+          description: Shared path relative to the signed-in user's scope.
         description:
           type: string
         expire:
@@ -797,6 +798,7 @@ components:
           description: Unix timestamp. Zero means no expiration.
         catalog:
           type: string
+          description: Catalog path relative to the signed-in user's scope.
         assetMappings:
           type: array
           items:
