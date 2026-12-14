@@ -1,0 +1,197 @@
+{
+  "assets": {
+    "rgb": {
+      "alternate": {
+        "s3": {
+          "auth:refs": [
+            "s3-export"
+          ],
+          "href": "s3://composite/S2B_T33UWP_20260814T095452_L2A/rgb.tif",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "auth:refs": [
+        "oauth2-token"
+      ],
+      "href": "https://example.lab.platform.acme.com/api/public/share/composite/S2B_T33UWP_20260814T095452_L2A/rgb.tif?presign&followRedirect",
+      "proj:code": "EPSG:32633",
+      "proj:shape": [
+        2387,
+        2231
+      ],
+      "proj:transform": [
+        10,
+        0,
+        587470,
+        0,
+        -10,
+        5353080
+      ],
+      "roles": [
+        "visual"
+      ],
+      "title": "Vienna RGB composite",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized"
+    }
+  },
+  "bbox": [
+    16.17510305462538,
+    48.10668751736761,
+    16.480910099625905,
+    48.32485172090121
+  ],
+  "collection": "composite",
+  "geometry": {
+    "coordinates": [
+      [
+        [
+          16.17510305462538,
+          48.10668751736761
+        ],
+        [
+          16.480910099625905,
+          48.10668751736761
+        ],
+        [
+          16.480910099625905,
+          48.32485172090121
+        ],
+        [
+          16.17510305462538,
+          48.32485172090121
+        ],
+        [
+          16.17510305462538,
+          48.10668751736761
+        ]
+      ]
+    ],
+    "type": "Polygon"
+  },
+  "id": "S2B_T33UWP_20260814T095452_L2A",
+  "links": [
+    {
+      "auth:refs": [
+        "oauth2-token"
+      ],
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/composite?item=S2B_T33UWP_20260814T095452_L2A",
+      "rel": "self",
+      "type": "application/geo+json"
+    },
+    {
+      "auth:refs": [
+        "oauth2-token"
+      ],
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/composite",
+      "rel": "collection",
+      "type": "application/json"
+    }
+  ],
+  "properties": {
+    "auth:schemes": {
+      "oauth2-token": {
+        "auth:refs": [
+          "platform-identity"
+        ],
+        "description": "Issuer: https://identity.acme.com/realms/acme; Audience: example.",
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "platform-identity": {
+        "openIdConnectUrl": "https://identity.acme.com/realms/acme/.well-known/openid-configuration",
+        "tokenRequest": {
+          "client_id": "eoapi",
+          "scope": "openid s3_exports"
+        },
+        "type": "openIdConnect"
+      },
+      "s3-export": {
+        "auth:refs": [
+          "platform-identity"
+        ],
+        "credentialProvider": {
+          "signingKeyId": "example.s3.composite",
+          "signingValue": "example.s3.composite",
+          "subjectTokenType": "urn:ietf:params:oauth:token-type:access_token",
+          "type": "jwtSessionToken"
+        },
+        "description": "Issuer: https://identity.acme.com/realms/acme; Audience: example.",
+        "type": "s3"
+      }
+    },
+    "collection": "sentinel-2-c1-l2a",
+    "constellation": "sentinel-2",
+    "created": "2026-08-14T14:56:34.332Z",
+    "datetime": "2026-08-14T09:57:19.897Z",
+    "earthsearch:payload_id": "roda-sentinel-2-c1-l2a/workflow-sentinel-2-c1-l2a-to-stac/441eca662be809bb74693ee51bf91721",
+    "eo:cloud_cover": 0.001907,
+    "grid:code": "MGRS-33UWP",
+    "instruments": [
+      "msi"
+    ],
+    "mgrs:grid_square": "WP",
+    "mgrs:latitude_band": "U",
+    "mgrs:utm_zone": 33,
+    "platform": "sentinel-2b",
+    "processing:software": {
+      "sentinel-2-c1-l2a-to-stac": "v2025.06.17"
+    },
+    "proj:centroid": {
+      "lat": 48.21062,
+      "lon": 16.14435
+    },
+    "proj:code": "EPSG:32633",
+    "s2:cloud_shadow_percentage": 0,
+    "s2:datastrip_id": "S2B_OPER_MSI_L2A_DS_2BPS_20260814T134634_S20260814T095452_N05.12",
+    "s2:datatake_id": "GS2B_20260814T095029_049297_N05.12",
+    "s2:datatake_type": "INS-NOBS",
+    "s2:degraded_msi_data_percentage": 0.0004,
+    "s2:generation_time": "2026-08-14T13:46:34.000000Z",
+    "s2:high_proba_clouds_percentage": 0.000299,
+    "s2:medium_proba_clouds_percentage": 0.000202,
+    "s2:nodata_pixel_percentage": 55.634171,
+    "s2:not_vegetated_percentage": 41.320795,
+    "s2:processing_baseline": "05.12",
+    "s2:product_type": "S2MSI2A",
+    "s2:product_uri": "S2B_MSIL2A_20260814T095029_N0512_R079_T33UWP_20260814T134634.SAFE",
+    "s2:reflectance_conversion_factor": 0.973410903466469,
+    "s2:saturated_defective_pixel_percentage": 0,
+    "s2:snow_ice_percentage": 0,
+    "s2:thin_cirrus_percentage": 0.001406,
+    "s2:tile_id": "S2B_OPER_MSI_L2A_TL_2BPS_20260814T134634_A049297_T33UWP_N05.12",
+    "s2:unclassified_percentage": 0.043748,
+    "s2:vegetation_percentage": 57.963485,
+    "s2:water_percentage": 0.587134,
+    "storage:schemes": {
+      "s3-export": {
+        "bucket": "composite",
+        "platform": "https://example.lab.platform.acme.com",
+        "region": "eu-central-1",
+        "type": "custom-s3"
+      }
+    },
+    "updated": "2026-08-14T14:56:34.332Z",
+    "view:azimuth": 104.97087353174838,
+    "view:incidence_angle": 9.882189962481446,
+    "view:sun_azimuth": 153.122194832005,
+    "view:sun_elevation": 53.5133592910315
+  },
+  "stac_extensions": [
+    "https://stac-extensions.github.io/eo/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/grid/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/mgrs/v1.0.0/schema.json",
+    "https://stac-extensions.github.io/processing/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/projection/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/sentinel-2/v1.0.0/schema.json",
+    "https://stac-extensions.github.io/view/v1.0.0/schema.json",
+    "https://stac-extensions.github.io/authentication/v1.2.0/schema.json",
+    "https://stac-extensions.github.io/storage/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/alternate-assets/v1.2.0/schema.json"
+  ],
+  "stac_version": "1.1.0",
+  "type": "Feature"
+}
