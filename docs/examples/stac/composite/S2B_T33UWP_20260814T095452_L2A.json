@@ -76,7 +76,7 @@
       "auth:refs": [
         "oauth2-token"
       ],
-      "href": "https://example.lab.platform.acme.com/api/public/catalog/composite/S2B_T33UWP_20260814T095452_L2A/",
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/composite?item=S2B_T33UWP_20260814T095452_L2A",
       "rel": "self",
       "type": "application/geo+json"
     },

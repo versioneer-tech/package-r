@@ -11,11 +11,13 @@ Parquet catalog inside a package can provide [SpatioTemporal Asset Catalog
 packageR previews JSON, Markdown, PDF, common image formats, and cloud-native
 formats such as Cloud Optimized GeoTIFF (COG), Parquet, and GeoParquet.
 
-packageR connects to object storage directly:
+Object operations pass through packageR. COG and Parquet previews and normal
+downloads use presigned URLs; text content and some metadata
+pass through the API:
 
 ```text
 Object operations: Browser -> packageR API -> rclone VFS -> object storage
-Previews and downloads: Browser -> object storage (presigned URL)
+Direct previews and downloads: Browser -> object storage (presigned URL)
 ```
 
 All users access storage through one S3 identity. Its storage policy controls

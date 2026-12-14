@@ -62,6 +62,9 @@ func uploadOffset(w http.ResponseWriter) int64 {
 //nolint:goconst
 func tusPostHandler() handleFunc {
 	return withUser(func(_ http.ResponseWriter, r *http.Request, d *data) (int, error) {
+		if !d.CheckWrite(r.URL.Path) {
+			return http.StatusForbidden, nil
+		}
 		file, err := files.NewFileInfo(&files.FileOptions{
 			Fs:         d.user.Fs,
 			Path:       r.URL.Path,
@@ -72,7 +75,7 @@ func tusPostHandler() handleFunc {
 		})
 		switch {
 		case errors.Is(err, afero.ErrFileNotFound):
-			if !d.user.Perm.Create || !d.CheckWrite(r.URL.Path) {
+			if !d.user.Perm.Create {
 				return http.StatusForbidden, nil
 			}
 
@@ -95,6 +98,9 @@ func tusPostHandler() handleFunc {
 		if file != nil {
 			if file.IsDir {
 				return http.StatusBadRequest, fmt.Errorf("cannot upload to a directory %s", file.RealPath())
+			}
+			if !d.user.Perm.Modify {
+				return http.StatusForbidden, nil
 			}
 		}
 

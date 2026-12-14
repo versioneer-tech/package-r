@@ -21,7 +21,7 @@ expires, without another packageR or gateway login check.
 
 Keep private files outside every anonymous shared tree. Omitting an asset
 from a catalog does not restrict file access. See the
-[public and composite example](docs/architecture/0002-publish-parquet-catalogs-as-stac.md#example-platform-with-keycloak).
+[public and composite example](docs/examples/stac/index.md#example-platform-with-keycloak).
 
 ## Release checks
 
@@ -30,27 +30,11 @@ Daily scans check published releases with current vulnerability data.
 
 ### CI workflows
 
-The [workflows](.github/workflows/) use the same Make targets as local checks.
-
-| Workflow | Purpose |
-| --- | --- |
-| [pr-lint.yaml](.github/workflows/pr-lint.yaml) | Check Conventional Commit PR titles. |
-| [pr.yaml](.github/workflows/pr.yaml) | Run checks for PRs and `main` pushes, manual runs, and release calls. |
-| [security-check.yaml](.github/workflows/security-check.yaml) | Scan a supplied candidate and retain reports and inventories. |
-| [go-vulnerabilities.yaml](.github/workflows/go-vulnerabilities.yaml) | Check Go source with govulncheck. |
-| [tag.yaml](.github/workflows/tag.yaml) | Validate, build, scan, and publish a tagged release and its documentation. |
-| [security-daily.yaml](.github/workflows/security-daily.yaml) | Rescan supported releases daily at 04:23 UTC, or manually. |
-| [tool-updates.yaml](.github/workflows/tool-updates.yaml) | Report fixed-tool updates weekly, or manually. |
-
-Full Tests runs include file and secret checks, Go and frontend lint, types,
-strict documentation validation, units, Go race checks, API and browser tests,
-a candidate build and smoke check, Trivy, and govulncheck.
-
-Documentation-only changes run file, tooling, and documentation checks. Manual
-Tests runs and release calls select all checks. `required_checks` rejects
-failed, cancelled, missing, or unexpectedly skipped jobs. Require this status
-in branch rules to block merges; workflow definitions alone do not establish
-that merge rule. See the [test guide](tests/README.md) for suite scope.
+See [Contributing](CONTRIBUTING.md#continuous-integration) for workflow scope
+and [local checks](CONTRIBUTING.md#run-checks-locally). The final
+`required_checks` job rejects failed, cancelled, missing, or unexpectedly
+skipped jobs. Merge enforcement also needs a branch rule that requires this
+status; workflow definitions alone do not establish that rule.
 
 ### Candidate build
 
@@ -178,42 +162,6 @@ job, inspect the saved candidate, manifest, and published assets: an existing
 GitHub release can stop the retry. Do not substitute a new build. Complete
 publication recovery is not automated.
 
-### Sign commits
-
-Use signed commits and unsigned Git tags. Configure an existing signing key
-for this checkout; see [GitHub's GPG setup](https://docs.github.com/en/authentication/managing-commit-signature-verification/adding-a-gpg-key-to-your-github-account).
-Keep the private key on your signing device.
-
-```sh
-git config --local user.signingkey YOUR_FULL_KEY_FINGERPRINT
-git config --local commit.gpgsign true
-```
-
-CI does not verify commit or tag signatures. Signed-commit enforcement requires
-the [GitHub signed commit rule](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-signed-commits).
-
-### Create a release
-
-Choose an unused version and add its changes under a matching
-`## vnext.X.Y.Z - YYYY-MM-DD` heading in `CHANGELOG.md`. Check the notes:
-
-```sh
-release_tag=vnext.1.2.3
-python3 scripts/release_notes.py "$release_tag"
-```
-
-Commit and push to `main`, and wait for its selected checks to pass. From a
-clean checkout at that same commit, create and push the unsigned tag:
-
-```sh
-git -c tag.gpgSign=false tag "$release_tag"
-git push origin "$release_tag"
-```
-
-The workflow reuses full validation or runs the missing full cycle. A
-documentation-only commit needs no manual Tests run. The tag needs no message;
-notes come from `CHANGELOG.md`. Later edits do not change a published release.
-
 ### Daily release scans
 
 Daily scans select the latest stable `vnext` release plus the newest RC for a
@@ -251,77 +199,3 @@ content, not who built it. CI does not sign images or generate build attestation
 
 External Actions and hooks use full SHAs; production base and Playwright images
 use digests. Trivy and the shared rclone installer use fixed archive checksums.
-
-## Developer checks
-
-### Hooks
-
-Install with `make hooks`. Commit hooks run file, Markdown, Dockerfile, secret,
-Go, and frontend checks. They do not run tests, build the app, or check commit
-messages or branch names. CI checks Conventional Commit PR titles separately.
-Gitleaks scans staged content locally and repository files in CI, with redacted
-output; neither scans full Git history.
-
-Repository checks cover local documentation links, canonical URLs, strict link
-validation, locked Python inputs, and immutable hook and Action references.
-Appearance and wording are reviewed manually. After a documentation dependency
-change, run `make docs-export` and review `docs/requirements.txt`.
-
-Frontend lint caches unchanged files in `frontend/node_modules/.tmp/eslintcache`.
-Delete that file to force a full lint run; type checks always cover the project.
-
-### Run checks locally
-
-Use the [required tools](README.md#setup). Full checks need Linux AMD64, Docker
-Buildx, Skopeo, and a local daemon at `/var/run/docker.sock`. Screenshot
-comparisons need the pinned Playwright CI container. From the repository root:
-
-```bash
-(
-  set -e
-  make check docs
-  make setup-tests
-  make test
-  make vulncheck
-  make candidate VERSION="snapshot-$(git rev-parse HEAD)"
-  make smoke-candidate security security-verify
-)
-```
-
-These targets do not publish. Saved candidates remain in `dist/candidate/`;
-scan records remain in `build/security/`. See the [test guide](tests/README.md)
-for individual suites and separate load tests.
-
-Use `python3 scripts/ci-checks.py --base main`, or the known PR base, to select
-checks. It includes committed, staged, unstaged, and untracked changes. For
-`docs_only=true`, run `make lint-files test-tooling docs`; otherwise use the
-full sequence above. Unknown files, empty or unavailable comparisons, dependency
-and build inputs, and screenshot baselines require full checks.
-
-For a local release rescan, put its source checkout at the release commit in
-`build/release-source`, its published binary archive in
-`build/release-metadata/linux-amd64-package-r.tar.gz`, and its manifest, when
-available, in `build/release-metadata/security-manifest.json`. Run:
-
-```bash
-make security-rescan RELEASE_IMAGE='ghcr.io/versioneer-tech/package-r@sha256:<digest>'
-```
-
-Without a manifest, use the matching image tag instead of a digest.
-
-### Cleanup
-
-`make clean` removes binaries, build outputs, generated docs, and test reports.
-It preserves downloaded fixtures, frontend and Python dependencies, and local
-databases. Frontend `pnpm run clean` calls `make clean-frontend`.
-
-### Dependency updates
-
-[Dependabot](.github/dependabot.yml) checks image updates daily and language,
-Action, hook, and Python dependencies monthly. Routine minor/patch updates are
-grouped by ecosystem. Security-update PRs require the repository setting.
-Publish a new release to deliver fixes.
-
-The fixed-tool report checks `tools.mk`, [scripts/tools.json](scripts/tools.json),
-and rclone versions without changing files. Run it with
-`python3 scripts/check_tool_updates.py`. Review installer changes and checksums.

@@ -8,33 +8,31 @@ Small XML metadata assets are downloaded in full.
 from __future__ import annotations
 
 import os
+import gzip
 import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import geopandas
 import numpy
 import rasterio
 import requests
 import stac_geoparquet.arrow
-from pystac_client import Client
+from pystac import Item
 from rasterio.enums import ColorInterp
 from rasterio.shutil import copy as copy_raster
 from rasterio.transform import array_bounds
 from rasterio.warp import transform_bounds
 from rasterio.windows import Window, from_bounds, transform as window_transform
-from shapely.geometry import mapping
 
 STAC_API_URL = "https://earth-search.aws.element84.com/v1"
 COLLECTION_ID = "sentinel-2-c1-l2a"
-VIENNA_BOUNDARY_URL = "https://data.wien.gv.at/daten/geo"
 VIENNA_BBOX = (16.18, 48.11, 16.58, 48.32)
 RGB_REFLECTANCE_MAX = 3000
-SEARCH_WINDOWS = {
-    "mid-February": "2026-02-10T00:00:00Z/2026-02-20T23:59:59Z",
-    "mid-May": "2026-05-10T00:00:00Z/2026-05-20T23:59:59Z",
-    "mid-August": "2026-08-10T00:00:00Z/2026-08-20T23:59:59Z",
-}
+SCENE_IDS = (
+    "S2B_T33UXP_20260218T100524_L2A",
+    "S2B_T33UXP_20260519T100022_L2A",
+    "S2B_T33UWP_20260814T095452_L2A",
+)
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_ROOT = REPOSITORY_ROOT / "tests" / "data"
@@ -239,48 +237,15 @@ def write_rgb_cog(item_directory: Path):
         output_temporary.unlink(missing_ok=True)
 
 
-def write_vienna_boundary(session: requests.Session):
-    response = session.get(
-        VIENNA_BOUNDARY_URL,
-        params={
-            "service": "WFS",
-            "request": "GetFeature",
-            "version": "1.1.0",
-            "typeName": "ogdwien:BEZIRKSGRENZEOGD",
-            "srsName": "EPSG:4326",
-            "outputFormat": "json",
-        },
-        timeout=(15, 120),
-    )
-    response.raise_for_status()
-    districts = geopandas.GeoDataFrame.from_features(
-        response.json()["features"], crs="EPSG:4326"
-    )
-    boundary = districts.geometry.union_all()
-    feature_collection = {
-        "type": "FeatureCollection",
-        "name": "Vienna administrative boundary",
-        "crs": {"type": "name", "properties": {"name": "EPSG:4326"}},
-        "features": [
-            {
-                "type": "Feature",
-                "properties": {
-                    "name": "Vienna",
-                    "source": "City of Vienna Open Government Data",
-                    "license": "CC BY 4.0",
-                },
-                "geometry": mapping(boundary),
-            }
-        ],
-    }
-    temporary = BOUNDARY_PATH.with_suffix(".working.geojson")
-    try:
-        with temporary.open("w", encoding="utf-8") as output:
-            json.dump(feature_collection, output, ensure_ascii=False, indent=2)
-            output.write("\n")
-        os.replace(temporary, BOUNDARY_PATH)
-    finally:
-        temporary.unlink(missing_ok=True)
+def write_vienna_boundary():
+    snapshot = REPOSITORY_ROOT / "scripts" / "fixtures" / "vienna-boundary.geojson.gz"
+    with gzip.open(snapshot, "rb") as source:
+        data = source.read()
+    if BOUNDARY_PATH.is_file():
+        if BOUNDARY_PATH.read_bytes() != data:
+            raise RuntimeError("existing Vienna boundary differs from the saved fixture")
+        return
+    BOUNDARY_PATH.write_bytes(data)
 
 
 def download_file(session: requests.Session, source_url: str, destination: Path):
@@ -318,21 +283,18 @@ def geometry_from_bounds(bounds):
 def main():
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    print(f"Connecting to STAC API at {STAC_API_URL}...")
-    client = Client.open(STAC_API_URL)
     selected_items = []
-    for label, datetime_range in SEARCH_WINDOWS.items():
-        search = client.search(
-            collections=[COLLECTION_ID],
-            bbox=VIENNA_BBOX,
-            datetime=datetime_range,
-            sortby=[{"field": "properties.eo:cloud_cover", "direction": "asc"}],
-            limit=1,
-        )
-        matches = list(search.items())
-        if not matches:
-            raise RuntimeError(f"no Sentinel-2 item matches {label}")
-        selected_items.append(matches[0])
+    with requests.Session() as session:
+        for scene_id in SCENE_IDS:
+            response = session.get(
+                f"{STAC_API_URL}/collections/{COLLECTION_ID}/items/{scene_id}",
+                timeout=(15, 120),
+            )
+            response.raise_for_status()
+            item = Item.from_dict(response.json())
+            if item.id != scene_id:
+                raise RuntimeError(f"unexpected Sentinel-2 item for {scene_id}")
+            selected_items.append(item)
 
     print(f"Found {len(selected_items)} scenes:")
     for item in selected_items:
@@ -341,8 +303,8 @@ def main():
 
     processed_items = []
     with requests.Session() as session:
-        print("Downloading and dissolving the Vienna administrative boundary...")
-        write_vienna_boundary(session)
+        print("Using the saved Vienna administrative boundary...")
+        write_vienna_boundary()
 
         for item in selected_items:
             item_directory = OUTPUT_DIR / item.id

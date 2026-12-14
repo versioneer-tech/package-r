@@ -167,7 +167,7 @@ asset mappings, and whether the share has a password.
 Share resources do not require a packageR session token. A deployment gateway
 can require a session or bearer token for selected shares, including their
 catalog and asset routes. The `public` path segment does not select an access
-policy. See the [public and composite example](../architecture/0002-publish-parquet-catalogs-as-stac.md#example-platform-with-keycloak).
+policy. See the [public and composite example](../examples/stac/index.md#example-platform-with-keycloak).
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -197,10 +197,11 @@ or the entries below a package path:
 
 ```text
 /api/public/catalog/{hash}
+/api/public/catalog/{hash}?item={id}
 /api/public/catalog/{hash}/{path}
 ```
 
-Both routes accept `GET` and `HEAD`. The share's access rules also apply here.
+These requests accept `GET` and `HEAD`. The share's access rules also apply here.
 For a password-protected share, send the URL-encoded password in
 `X-SHARE-PASSWORD` with each request. A gateway bearer token does not replace a
 configured share password.
@@ -208,16 +209,21 @@ configured share password.
 | Request | Response | Media type |
 | --- | --- | --- |
 | Catalog root | STAC `Collection` with links to its Items | `application/json` |
+| `item` query with a unique Item id | STAC `Feature`; an unknown id returns `404` | `application/geo+json` |
 | Path with one matching row | STAC `Feature` | `application/geo+json` |
 | Path with zero or multiple matching rows | STAC `FeatureCollection` | `application/geo+json` |
 
 The Parquet catalog does not need full STAC GeoParquet compliance. Each row
 must contain:
 
-1. `id`
+1. A nonempty string `id`, unique within the catalog
 2. `assets` as a JSON object whose entries contain `href`
-3. `datetime` or another valid STAC temporal range, either flattened or in
-   `properties`
+3. An RFC 3339 `datetime`, or both `start_datetime` and `end_datetime` in time
+   order, either flattened or in `properties`. Range-only Items receive
+   `datetime: null`. Missing or invalid time data fails the catalog request.
+
+If all three time fields are absent, a valid `created` timestamp supplies
+`datetime`.
 
 Rows can also contain `geometry`, `bbox`, `properties`, and `repository`.
 packageR moves flattened Item metadata into `properties`, supplies the STAC
@@ -226,15 +232,16 @@ version and required empty link arrays, and derives missing geometry from
 
 Each Item names its share in `collection` and links to that Collection. A
 source collection value stays in `properties.collection`. Item self links use
-local asset paths: rows with only external assets have no generated self
-link, and a shared asset directory can return multiple Items.
+the `item` query, so Items with external assets or a shared asset directory
+remain individually accessible. URL-encode the id when you build a query.
+Path requests select rows by their local assets.
 
 packageR checks all assets when it selects rows. Matching `href` values become
 public share URLs that redirect to presigned object URLs. Other absolute URLs
 stay unchanged. [ADR-002](../architecture/0002-publish-parquet-catalogs-as-stac.md)
 defines the matching rules.
 
-Optional [share metadata](../how-to-guides/share-and-preview-data.md#describe-http-and-s3-access)
+Optional [share metadata](#stac-metadata)
 adds HTTP token descriptions and S3 alternate locations. It describes the
 gateway and S3 service policies; packageR does not enforce them.
 
@@ -251,3 +258,57 @@ Catalog queries have these requirements:
 - DuckDB reads the catalog through a signed URL with HTTP range requests,
   without saving a copy on local disk
 - The internal catalog URL is valid for at most 15 minutes
+
+## STAC metadata
+
+Pass `--stac-metadata` as one JSON object when you add a share. These fields
+describe access through an external gateway and S3 service. They do not change
+packageR authentication or the source Parquet catalog. See the
+[platform recipe](../examples/stac/index.md#example-platform-with-keycloak)
+for complete public and protected share commands.
+
+`tokenRequest` and `credentialProvider` are proposed authentication fields;
+they are not defined by the Authentication v1.2.0 schema. Clients need
+explicit support for them.
+
+| STAC metadata field | Use |
+| --- | --- |
+| `httpAuth` | Add only when HTTP routes require a bearer token. |
+| `httpAuth.issuerUrl`, `httpAuth.audience` | Required when `httpAuth` is set. Describe the token issuer and accepted audience. |
+| `httpAuth.identityRefs` | Optional list of names in `identities`. The HTTP bearer scheme references these alternative token sources. |
+| `identities` | Shared map of named OIDC token sources. Names use letters, digits, `.`, `_`, or `-`; `oauth2-token` and `s3-export` are reserved. |
+| `identities.<name>.discoveryUrl` | Required OIDC configuration URL; rendered as `openIdConnectUrl`. |
+| `identities.<name>.tokenRequest` | Proposed field: required `client_id` for a configured client and optional space-separated `scope`. An omitted or empty scope leaves scope selection to that client. |
+| `s3.endpointUrl`, `s3.bucket` | Required when `s3` is set. Give the client endpoint and bucket that expose the share root. |
+| `s3.region` | Optional S3 region; pass it when the endpoint uses one. |
+| `s3.auth` | Describe the S3 access policy with the same fields as `httpAuth`. Required for a protected alternate without `s3.credentialProvider`. |
+| `s3.signingId` | Optional, with `s3.auth`. Use when the endpoint requires one fixed value as both the AWS access key ID and secret access key. |
+| `s3.credentialProvider` | Optional proposed S3 credential settings. Requires `type: jwtSessionToken`, public `signingKeyId` and `signingValue`, and at least one name in `s3.identityRefs`. Cannot be combined with `s3.signingId`. |
+| `s3.identityRefs` | Names in `identities` that become alternatives in `s3-export.auth:refs`. Requires `s3.credentialProvider`. |
+| `discoveryUrl` | Optional field in either auth object. It appears in the scheme description. |
+| `requiredScopes`, `requiredRoles` | Optional fields in either auth object. List only checks the gateway or S3 service applies. |
+| `loginScopes` | Optional field in either auth object. Describe scopes a client can request to get a token; these are not endpoint checks. With identity references, put request scopes in each identity's `tokenRequest.scope` instead. |
+
+The renderer adds an S3 alternate for each relative asset without an existing
+S3 alternate. Asset mappings also apply to these paths. Absolute asset URLs
+do not produce new S3 alternates. With S3 metadata, the Collection includes
+the source Parquet catalog as an asset with HTTP and S3 URLs.
+
+The S3 endpoint must expose the share root as the configured bucket root.
+With a direct S3 endpoint, the share must cover the full bucket. Metadata
+cannot add a bucket prefix or change the endpoint's access policy.
+
+For protected routes, `auth:refs` selects the declared scheme. Issuer,
+audience, required scopes, and roles remain descriptive policy hints.
+With `httpAuth.identityRefs`, clients follow the bearer scheme's `auth:refs`
+to an OIDC identity, obtain its OAuth access token, and send
+`Authorization: Bearer <access_token>`. Each reference list contains
+alternatives. HTTP and S3 can reference the same identity or different ones.
+With `jwtSessionToken`, clients use a configured identity to obtain an OAuth
+access token, then copy it unchanged to the S3 session token. The renderer sets
+`subjectTokenType` to `urn:ietf:params:oauth:token-type:access_token`.
+It does not log in, inspect tokens, or exchange S3 credentials. Client grants,
+redirect URLs, and client authentication remain external configuration.
+Issuer, discovery, and endpoint URLs
+must use HTTP(S) without credentials, a query, or a fragment. Pass policy
+metadata only, never tokens or client secrets.

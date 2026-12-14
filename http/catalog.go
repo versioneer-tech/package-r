@@ -26,6 +26,10 @@ var catalogQuerySlots = make(chan struct{}, 4)
 
 var catalogHandler = withHashFile(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
 	cf := d.raw.(*catalogedFile)
+	itemID := r.URL.Query().Get("item")
+	if r.URL.Query().Has("item") && itemID == "" {
+		return http.StatusBadRequest, nil
+	}
 
 	if cf.CatalogURL == "" {
 		return http.StatusNotFound, nil
@@ -67,15 +71,19 @@ var catalogHandler = withHashFile(func(w http.ResponseWriter, r *http.Request, d
 		AssetsURL:       assetsURL,
 		CatalogEndpoint: catalogEndpoint,
 		CollectionID:    parts[0],
+		ItemID:          itemID,
 		SharePath:       cf.SharePath,
 		AssetMappings:   assetMappings,
 		STAC:            cf.STAC,
 	})
 	if err != nil {
+		if errors.Is(err, catalog.ErrItemNotFound) {
+			return http.StatusNotFound, nil
+		}
 		return http.StatusInternalServerError, err
 	}
 
-	if cf.File.IsDir && path.Clean(cf.File.Path) == "/" {
+	if itemID == "" && cf.File.IsDir && path.Clean(cf.File.Path) == "/" {
 		rootEndpoint := localRequestURL(r, d.server.BaseURL, "/api/public/catalog/"+parts[0])
 		result = catalog.CollectionFromItems(parts[0], rootEndpoint, cf.ShareDescription, result, cf.STAC, assetsURL, catalogPath)
 		return renderJSONWithContentType(w, result, "application/json; charset=utf-8")

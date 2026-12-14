@@ -4,9 +4,9 @@ Available actions depend on your permissions.
 
 ## Sign in
 
-Operational deployments are expected to use a reverse proxy for authentication.
-For development and demos, local user accounts can also be created during
-initial setup.
+Use the sign-in method supplied by the deployment. packageR supports local
+accounts and authentication through a reverse proxy. The operator creates
+local accounts before startup.
 
 ## Browse storage
 

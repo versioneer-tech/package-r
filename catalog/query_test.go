@@ -114,6 +114,19 @@ func TestRewriteAssetHrefs(t *testing.T) {
 			want:      "https://package.example/api/public/share/my-share/packages/item/data.tif?presign&followRedirect",
 		},
 		{
+			name:      "encoded filename",
+			href:      "item/a%23%3F%25%20b.tif",
+			sharePath: "/",
+			want:      "https://package.example/api/public/share/my-share/item/a%23%3F%25%20b.tif?presign&followRedirect",
+		},
+		{
+			name:      "mapped encoded filename",
+			href:      "s3://data/a%23%3F%25%20b.tif",
+			sharePath: "/",
+			mappings:  []AssetMapping{{From: "s3://data/", To: "item"}},
+			want:      "https://package.example/api/public/share/my-share/item/a%23%3F%25%20b.tif?presign&followRedirect",
+		},
+		{
 			name:      "absolute HTTPS path inside share",
 			href:      "https://objects.example/my-bucket/deliverables/26-06/item/data.tif",
 			sharePath: "/my-bucket/deliverables/26-06",
@@ -219,5 +232,21 @@ func TestHasMatchingAssetChecksAllAssets(t *testing.T) {
 	}
 	if hasMatchingAsset(entry, "/deliverables/26-06", "packages/two", nil) {
 		t.Fatal("did not expect an unrelated package path to match")
+	}
+}
+
+func TestItemTimeRejectsIncompleteOrReversedRanges(t *testing.T) {
+	for name, properties := range map[string]map[string]interface{}{
+		"missing":          {},
+		"start only":       {"start_datetime": "2026-01-01T00:00:00Z"},
+		"end only":         {"end_datetime": "2026-01-02T00:00:00Z"},
+		"reversed":         {"start_datetime": "2026-01-02T00:00:00Z", "end_datetime": "2026-01-01T00:00:00Z"},
+		"invalid datetime": {"datetime": "not-a-date"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := normalizeItemProperties(map[string]interface{}{"properties": properties}); err == nil {
+				t.Fatal("expected invalid Item time data to fail")
+			}
+		})
 	}
 }

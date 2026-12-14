@@ -90,7 +90,7 @@ func TestPublicSharePresignConcurrentHierarchy(t *testing.T) {
 	for _, presignLimit := range []int{32, 8} {
 		server := &settings.Server{Root: root, PublicPresignConcurrency: presignLimit}
 		handler := newPublicShareHandler(server)
-		request := func(relativePath string) (int, time.Duration, error) {
+		request := func(ctx context.Context, relativePath string) (int, time.Duration, error) {
 			started := time.Now()
 			recorder := httptest.NewRecorder()
 			req := httptest.NewRequest(
@@ -99,80 +99,105 @@ func TestPublicSharePresignConcurrentHierarchy(t *testing.T) {
 				http.NoBody,
 			)
 			req.URL.Path = strings.TrimPrefix(req.URL.Path, "/")
+			req = req.WithContext(ctx)
 			req.Header.Set("X-SHARE-PASSWORD", url.QueryEscape(sharePassword))
 			status, requestErr := handler(recorder, req, &data{store: store, server: server, settings: applicationSettings, metrics: telemetry})
 			return status, time.Since(started), requestErr
 		}
 
-		if status, _, requestErr := request(paths[0]); status != http.StatusTemporaryRedirect || requestErr != nil {
+		if status, _, requestErr := request(context.Background(), paths[0]); status != http.StatusTemporaryRedirect || requestErr != nil {
 			t.Fatalf("limit=%d: warm-up request returned status=%d err=%v", presignLimit, status, requestErr)
 		}
 		totalPublicLinks++
 		for _, workload := range workloads {
-			logicalRequests := workload.requests
-			linker.reset()
+			if !t.Run(fmt.Sprintf("%s/limit%d", workload.name, presignLimit), func(t *testing.T) {
+				logicalRequests := workload.requests
+				linker.reset()
+				ctx, cancel := context.WithCancel(context.Background())
 
-			random := rand.New(rand.NewSource(int64(logicalRequests + presignLimit))) //nolint:gosec
-			results := make(chan presignResult, logicalRequests)
-			start := make(chan struct{})
-			var requests sync.WaitGroup
-			for index := range logicalRequests {
-				delay := time.Duration(random.Int63n(int64(scatterInterval)))
-				requests.Add(1)
-				go func() {
-					defer requests.Done()
-					<-start
-					time.Sleep(delay)
-					result := presignResult{}
-					for {
-						result.attempts++
-						result.status, result.duration, result.err = request(paths[index%len(paths)])
-						if result.status != http.StatusTooManyRequests || result.err != nil {
-							break
+				random := rand.New(rand.NewSource(int64(logicalRequests + presignLimit))) //nolint:gosec
+				results := make(chan presignResult, logicalRequests)
+				start := make(chan struct{})
+				var requests sync.WaitGroup
+				for index := range logicalRequests {
+					delay := time.Duration(random.Int63n(int64(scatterInterval)))
+					requests.Add(1)
+					go func() {
+						defer requests.Done()
+						<-start
+						result := presignResult{}
+						backoff := 2 * retryDelay
+						select {
+						case <-time.After(delay):
+						case <-ctx.Done():
+							result.err = ctx.Err()
+							results <- result
+							return
 						}
-						result.throttled++
-						time.Sleep(retryDelay)
-					}
-					results <- result
-				}()
-			}
-			started := time.Now()
-			close(start)
-			requests.Wait()
-			totalDuration := time.Since(started)
-			close(results)
-
-			acceptedDurations := make(chan time.Duration, logicalRequests)
-			totalAttempts := 0
-			throttled := 0
-			errors := 0
-			for result := range results {
-				totalAttempts += result.attempts
-				throttled += result.throttled
-				if result.err != nil || result.status != http.StatusTemporaryRedirect {
-					errors++
-					continue
+						for {
+							if ctx.Err() != nil {
+								result.err = ctx.Err()
+								break
+							}
+							result.attempts++
+							result.status, result.duration, result.err = request(ctx, paths[index%len(paths)])
+							if result.status != http.StatusTooManyRequests || result.err != nil {
+								break
+							}
+							result.throttled++
+							retryAfter := backoff/2 + time.Duration(rand.Int63n(int64(backoff/2))) //nolint:gosec
+							backoff = min(backoff*2, 8*retryDelay)
+							select {
+							case <-time.After(retryAfter):
+							case <-ctx.Done():
+							}
+						}
+						results <- result
+					}()
 				}
-				acceptedDurations <- result.duration
+				started := time.Now()
+				deadline := time.AfterFunc(testDeadline, cancel)
+				close(start)
+				requests.Wait()
+				deadline.Stop()
+				cancel()
+				totalDuration := time.Since(started)
+				close(results)
+
+				acceptedDurations := make(chan time.Duration, logicalRequests)
+				totalAttempts := 0
+				throttled := 0
+				errors := 0
+				for result := range results {
+					totalAttempts += result.attempts
+					throttled += result.throttled
+					if result.err != nil || result.status != http.StatusTemporaryRedirect {
+						errors++
+						continue
+					}
+					acceptedDurations <- result.duration
+				}
+				close(acceptedDurations)
+				accepted := collectDurations(acceptedDurations)
+				linkStats := linker.stats()
+				t.Logf(
+					"presign workload: name=%s limit=%d downloads=%d client_attempts=%d throttled=%d errors=%d total=%s presign_min=%s presign_avg=%s presign_max=%s max_in_flight=%d",
+					workload.name, presignLimit, logicalRequests, totalAttempts, throttled, errors, totalDuration,
+					accepted.min, accepted.average(), accepted.max, linkStats.maxInFlight,
+				)
+				if accepted.count != logicalRequests || errors != 0 {
+					t.Fatalf("accepted=%d errors=%d", accepted.count, errors)
+				}
+				if linkStats.maxInFlight > presignLimit {
+					t.Fatalf("max in flight=%d, limit=%d", linkStats.maxInFlight, presignLimit)
+				}
+				if totalDuration >= testDeadline {
+					t.Fatalf("workload exceeded %s: %s", testDeadline, totalDuration)
+				}
+				totalPublicLinks += accepted.count
+			}) {
+				t.FailNow()
 			}
-			close(acceptedDurations)
-			accepted := collectDurations(acceptedDurations)
-			linkStats := linker.stats()
-			if accepted.count != logicalRequests || errors != 0 {
-				t.Fatalf("accepted=%d errors=%d", accepted.count, errors)
-			}
-			if linkStats.maxInFlight > presignLimit {
-				t.Fatalf("max in flight=%d, limit=%d", linkStats.maxInFlight, presignLimit)
-			}
-			if totalDuration >= testDeadline {
-				t.Fatalf("workload exceeded %s: %s", testDeadline, totalDuration)
-			}
-			totalPublicLinks += accepted.count
-			t.Logf(
-				"presign workload: name=%s limit=%d downloads=%d client_attempts=%d throttled=%d errors=%d total=%s presign_min=%s presign_avg=%s presign_max=%s max_in_flight=%d",
-				workload.name, presignLimit, logicalRequests, totalAttempts, throttled, errors, totalDuration,
-				accepted.min, accepted.average(), accepted.max, linkStats.maxInFlight,
-			)
 		}
 	}
 

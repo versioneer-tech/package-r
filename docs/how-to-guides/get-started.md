@@ -16,7 +16,7 @@ For AWS S3, run `unset AWS_ENDPOINT_URL`. The examples use a bucket named
 `data`; replace that name with your bucket.
 
 For development or a local demo, use the
-[local setup in README](https://github.com/versioneer-tech/package-r/blob/main/README.md#build-and-run).
+[local setup in Contributing](https://github.com/versioneer-tech/package-r/blob/main/CONTRIBUTING.md#build-and-run).
 
 ## Binary
 
@@ -33,10 +33,11 @@ tar -xzf package-r.tar.gz
 ./package-r version
 ```
 
-Create the initial user with explicit permissions and publish the `data`
-bucket root:
+Keep the database in the current directory so it survives temporary-directory
+cleanup. Use the same path for setup and startup:
 
 ```bash
+export PACKAGE_R_DATABASE=./package-r.db
 ./package-r config init --root=data
 ./package-r users add admin my-password \
   --perm.create=true \
@@ -48,9 +49,14 @@ bucket root:
 ./package-r
 ```
 
-Open `http://127.0.0.1:8888` and sign in with the initial account created above.
-The public package is available without an account at
+Open `http://127.0.0.1:8888` and sign in with `admin` and `my-password`.
+Choose your own password before you expose the server. The share publishes
+the whole `data` bucket, including files added later. It is available at
 `http://127.0.0.1:8888/share/my-share/`.
+
+For later runs, set the same `PACKAGE_R_DATABASE` path and run `./package-r`.
+See [share maintenance](share-and-preview-data.md#maintain-a-share) to change
+or remove a share.
 
 ## Docker
 

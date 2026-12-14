@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/url"
 	"path"
-	"sort"
 	"strings"
 	"time"
 
@@ -16,6 +15,8 @@ import (
 )
 
 const defaultSTACVersion = "1.1.0"
+
+var ErrItemNotFound = errors.New("catalog item not found")
 
 func tryParseJSON(val interface{}) interface{} {
 	s, ok := val.(string)
@@ -43,10 +44,6 @@ func bboxToPolygon(bbox []float64) map[string]interface{} {
 	}
 }
 
-func isZeroBBox(bbox []float64) bool {
-	return len(bbox) == 4 && bbox[0] == 0 && bbox[1] == 0 && bbox[2] == 0 && bbox[3] == 0
-}
-
 func isRelativeAssetHref(href string) bool {
 	if href == "" || strings.HasPrefix(href, "/") {
 		return false
@@ -68,6 +65,7 @@ type QueryOptions struct {
 	AssetsURL       string
 	CatalogEndpoint string
 	CollectionID    string
+	ItemID          string
 	SharePath       string
 	AssetMappings   []AssetMapping
 	STAC            *share.STACMetadata
@@ -174,6 +172,10 @@ func mappedAssetPath(href string, mappings []AssetMapping) (string, bool) {
 		if before, _, found := strings.Cut(suffix, "#"); found {
 			suffix = before
 		}
+		suffix, err := url.PathUnescape(suffix)
+		if err != nil {
+			return "", false
+		}
 		return cleanRelativeAssetPath(path.Join(mapping.To, suffix))
 	}
 	return "", false
@@ -222,7 +224,7 @@ func rewriteAssetHrefs(entry map[string]interface{}, assetsURL, sharePath string
 			continue
 		}
 
-		newHref := strings.TrimRight(assetsURL, "/") + "/" + relativePath + "?presign&followRedirect"
+		newHref := appendURLPath(assetsURL, relativePath) + "?presign&followRedirect"
 		asset["href"] = newHref
 	}
 }
@@ -257,7 +259,7 @@ func hasMatchingAsset(entry map[string]interface{}, sharePath, relativePrefix st
 	return false
 }
 
-func normalizeItemProperties(entry map[string]interface{}) {
+func normalizeItemProperties(entry map[string]interface{}) error {
 	properties, ok := entry["properties"].(map[string]interface{})
 	if !ok {
 		properties = map[string]interface{}{}
@@ -291,49 +293,37 @@ func normalizeItemProperties(entry map[string]interface{}) {
 			properties["datetime"] = created
 		}
 	}
+	if properties["datetime"] != nil {
+		if _, ok := catalogTime(properties["datetime"]); !ok {
+			return errors.New("catalog Item datetime must be an RFC 3339 timestamp")
+		}
+		return nil
+	}
+	start, startOK := catalogTime(properties["start_datetime"])
+	end, endOK := catalogTime(properties["end_datetime"])
+	if !startOK || !endOK || end.Before(start) {
+		return errors.New("catalog Item needs datetime or an ordered start_datetime and end_datetime range")
+	}
+	properties["datetime"] = nil
+	return nil
 }
 
-func itemSelfHref(entry map[string]interface{}, assetsURL, catalogEndpoint string) string {
-	assets, ok := entry["assets"].(map[string]interface{})
-	if !ok {
-		return ""
+func appendURLPath(base, objectPath string) string {
+	parts := strings.Split(objectPath, "/")
+	for index := range parts {
+		parts[index] = url.PathEscape(parts[index])
 	}
-	assetPrefix := strings.TrimRight(assetsURL, "/") + "/"
-	keys := make([]string, 0, len(assets))
-	for key := range assets {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		value := assets[key]
-		asset, ok := value.(map[string]interface{})
-		if !ok {
-			continue
-		}
-		href, ok := asset["href"].(string)
-		if !ok || !strings.HasPrefix(href, assetPrefix) {
-			continue
-		}
-		relativePath := strings.TrimPrefix(href, assetPrefix)
-		if before, _, found := strings.Cut(relativePath, "?"); found {
-			relativePath = before
-		}
-		if relativePath != "" {
-			itemPath := path.Dir(relativePath)
-			if itemPath == "." {
-				itemPath = relativePath
-			} else {
-				itemPath += "/"
-			}
-			return strings.TrimRight(catalogEndpoint, "/") + "/" + itemPath
-		}
-	}
-	return ""
+	return strings.TrimRight(base, "/") + "/" + strings.Join(parts, "/")
+}
+
+func itemSelfHref(entry map[string]interface{}, catalogEndpoint string) string {
+	id, _ := entry["id"].(string)
+	return strings.TrimRight(catalogEndpoint, "/") + "?item=" + url.QueryEscape(id)
 }
 
 func addItemLinks(entry map[string]interface{}, options *QueryOptions) {
 	links := []map[string]interface{}{}
-	if selfHref := itemSelfHref(entry, options.AssetsURL, options.CatalogEndpoint); selfHref != "" {
+	if selfHref := itemSelfHref(entry, options.CatalogEndpoint); selfHref != "" {
 		selfLink := map[string]interface{}{
 			"rel": "self", "href": selfHref, "type": "application/geo+json",
 		}
@@ -583,6 +573,7 @@ FROM read_parquet(?)
 	}
 
 	results := make([]map[string]interface{}, 0, 100)
+	ids := make(map[string]bool)
 	for rows.Next() {
 		values := make([]interface{}, len(cols))
 		ptrs := make([]interface{}, len(cols))
@@ -601,6 +592,17 @@ FROM read_parquet(?)
 		if !hasMatchingAsset(entry, options.SharePath, relativePrefix, options.AssetMappings) {
 			continue
 		}
+		id, ok := entry["id"].(string)
+		if !ok || id == "" {
+			return nil, errors.New("catalog Item id must be a nonempty string")
+		}
+		if options.ItemID != "" && id != options.ItemID {
+			continue
+		}
+		if ids[id] {
+			return nil, errors.New("catalog Item ids must be unique")
+		}
+		ids[id] = true
 
 		if _, ok := entry["type"]; !ok {
 			entry["type"] = "Feature"
@@ -619,10 +621,6 @@ FROM read_parquet(?)
 			}
 		}
 
-		if bbox, ok := entry["bbox"].([]float64); ok && isZeroBBox(bbox) {
-			delete(entry, "bbox")
-		}
-
 		if geomStr, ok := entry["geometry"].(string); ok && (geomStr != "" && geomStr[0] == '{') {
 			var geomObj map[string]interface{}
 			if err := json.Unmarshal([]byte(geomStr), &geomObj); err == nil {
@@ -631,39 +629,17 @@ FROM read_parquet(?)
 		}
 
 		geom, hasGeom := entry["geometry"].(map[string]interface{})
-		replaceGeom := false
-
-		if hasGeom {
-			coords, ok := geom["coordinates"].([]interface{})
-			if ok && len(coords) > 0 {
-				if poly, ok := coords[0].([]interface{}); ok {
-					allZero := true
-					for _, pt := range poly {
-						if pair, ok := pt.([]interface{}); ok && len(pair) == 2 {
-							if pair[0] != float64(0) || pair[1] != float64(0) {
-								allZero = false
-								break
-							}
-						}
-					}
-					replaceGeom = allZero
-				}
-			} else {
-				replaceGeom = true
-			}
-		} else {
-			replaceGeom = true
-		}
-
-		if replaceGeom {
-			if bbox, ok := entry["bbox"].([]float64); ok && len(bbox) == 4 {
+		if !hasGeom || len(geom) == 0 {
+			if bbox, ok := numericBBox(entry["bbox"]); ok {
 				entry["geometry"] = bboxToPolygon(bbox)
 			} else {
 				entry["geometry"] = nil
 			}
 		}
 
-		normalizeItemProperties(entry)
+		if err := normalizeItemProperties(entry); err != nil {
+			return nil, err
+		}
 		addItemSTACMetadata(entry, options.STAC, options.AssetMappings)
 
 		if repo, ok := entry["repository"]; ok {
@@ -688,6 +664,9 @@ FROM read_parquet(?)
 	}
 
 	appLogging.Debugf("duckdb catalog-query features=%d", len(results))
+	if options.ItemID != "" && len(results) == 0 {
+		return nil, ErrItemNotFound
+	}
 
 	if len(results) == 1 {
 		return results[0], nil
@@ -699,17 +678,22 @@ FROM read_parquet(?)
 			break
 		}
 	}
+	selfHref := strings.TrimRight(options.CatalogEndpoint, "/")
+	if relativePrefix != "" {
+		selfHref = appendURLPath(selfHref, relativePrefix)
+		if strings.HasSuffix(options.RequestPath, "/") {
+			selfHref += "/"
+		}
+	}
+	selfLink := map[string]interface{}{
+		"rel": "self", "href": selfHref, "type": "application/geo+json",
+	}
+	addHTTPLinkRef(selfLink, options.STAC)
 	return map[string]interface{}{
 		"type":         "FeatureCollection",
 		"stac_version": stacVersion,
-		"links": []map[string]interface{}{
-			{
-				"rel":  "self",
-				"href": strings.TrimRight(options.CatalogEndpoint, "/"),
-				"type": "application/geo+json",
-			},
-		},
-		"features": results,
+		"links":        []map[string]interface{}{selfLink},
+		"features":     results,
 	}, nil
 }
 

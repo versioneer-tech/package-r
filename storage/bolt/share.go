@@ -42,9 +42,22 @@ func (s shareBackend) Save(l *share.Link) error {
 }
 
 func (s shareBackend) Update(l *share.Link) error {
-	err := s.db.Update(l)
+	tx, err := s.db.Begin(true)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var existing share.Link
+	err = tx.One("Hash", l.Hash, &existing)
 	if errors.Is(err, storm.ErrNotFound) {
 		return appErrors.ErrNotExist
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	// Storm Update skips zero values, but share settings replace the record.
+	if err := tx.Save(l); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

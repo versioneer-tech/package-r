@@ -176,7 +176,6 @@ test("image navigation replaces the content and keeps the header visible", async
     "src",
     firstSource!
   );
-  await page.waitForTimeout(2000);
   await expectPreviewLayout(page.locator("#previewer"), "sample.png");
 });
 

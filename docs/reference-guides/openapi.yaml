@@ -468,20 +468,26 @@ paths:
   /api/public/catalog/{hash}:
     parameters:
       - $ref: "#/components/parameters/ShareHash"
+      - $ref: "#/components/parameters/CatalogItem"
     get:
       tags: [Catalogs]
       operationId: getPublicCatalog
-      summary: Get a public STAC Collection
+      summary: Get a public STAC Collection or one Item by id
       security:
         - {}
         - SharePassword: []
       responses:
         "200":
-          description: A STAC Collection with links to its Items.
+          description: A STAC Collection, or one Item when item is supplied.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/STACCollection"
+            application/geo+json:
+              schema:
+                $ref: "#/components/schemas/STACFeature"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -498,6 +504,8 @@ paths:
       responses:
         "200":
           description: Catalog is available.
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -509,6 +517,7 @@ paths:
     parameters:
       - $ref: "#/components/parameters/ShareHash"
       - $ref: "#/components/parameters/PublicPath"
+      - $ref: "#/components/parameters/CatalogItem"
     get:
       tags: [Catalogs]
       operationId: getPublicCatalogPath
@@ -519,6 +528,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/STACResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -535,6 +546,8 @@ paths:
       responses:
         "200":
           description: Catalog path is available.
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -556,6 +569,14 @@ components:
       description: URL-encoded share password. Required separately from any gateway authentication.
 
   parameters:
+    CatalogItem:
+      name: item
+      in: query
+      required: false
+      description: Select one Item by its unique id. Unknown ids return 404.
+      schema:
+        type: string
+        minLength: 1
     ObjectPath:
       name: path
       in: path

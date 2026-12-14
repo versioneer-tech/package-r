@@ -60,7 +60,7 @@ test-unit: ## Run Go unit tests
 
 .PHONY: test-race
 test-race: ## Check shared HTTP, storage, authentication, and telemetry code for races
-	$Q CGO_ENABLED=1 $(go) test -race ./auth ./diskcache ./http ./logging ./metrics ./rclonefs
+	$Q CGO_ENABLED=1 $(go) test -race ./auth ./catalog ./diskcache ./http ./logging ./metrics ./rclonefs
 
 .PHONY: performance
 performance: ## Run the timed public presign workloads on an idle host

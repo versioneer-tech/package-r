@@ -92,9 +92,7 @@ func execDuckDB(ctx context.Context, database *sql.DB, operation, query string) 
 }
 
 func GetDuckDBConn(ctx context.Context) (*sql.Conn, error) {
-	if db == nil {
-		InitDuckDB()
-	}
+	InitDuckDB()
 	if dbErr != nil {
 		return nil, dbErr
 	}
@@ -110,9 +108,8 @@ func GetDuckDBConn(ctx context.Context) (*sql.Conn, error) {
 			elapsed,
 			err,
 		)
-		appLogging.Noticef("duckdb reinitialize after ping failure error=%v", err)
-		db = nil
-		dbOnce = sync.Once{}
+		// The pool replaces failed connections. A request timeout must not
+		// reset shared state while other requests use it.
 		return nil, fmt.Errorf("duckdb ping failed: %w", err)
 	}
 	elapsed := time.Since(started)

@@ -2,20 +2,17 @@
 
 This changelog covers packageR vNext releases.
 
-## Now based on rclone VFS
-
-packageR now uses an embedded rclone VFS. It does not need an external FUSE
-mount or a similar remount.
-
-File Browser names were replaced with packageR names across the project. This
-includes the binary, CLI, configuration paths, and environment variables.
-Environment variables now use the `PACKAGE_R_*` prefix. Compatibility with the
-now-deprecated File Browser project is no longer maintained.
-
-Existing capabilities, including package sharing and dynamic STAC APIs, remain.
-See the [documentation](docs/index.md) for details.
-
 ## vnext.1.4.0 - not released yet
+
+- enforce write permissions before replacing resumable uploads
+
+- fix concurrent DuckDB initialization and preserve catalog geometry and encoded asset paths
+
+- add unique Item links and normalize catalog time ranges
+
+- clear omitted settings when replacing a share
+
+- pin the scientific fixture scenes and boundary, and add small catalog regression fixtures
 
 - add optional STAC authentication metadata, S3 storage schemes, and alternate asset URLs
 

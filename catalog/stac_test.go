@@ -340,12 +340,16 @@ func TestSTACS3AlternateUsesSameObjectAsHTTP(t *testing.T) {
 
 func TestExternalAssetItemKeepsShareCollection(t *testing.T) {
 	entry := map[string]interface{}{
+		"id":         "external-item",
 		"collection": "source-scenes",
+		"datetime":   "2026-01-01T00:00:00Z",
 		"assets": map[string]interface{}{
 			"rgb": map[string]interface{}{"href": "https://external.example/rgb.tif"},
 		},
 	}
-	normalizeItemProperties(entry)
+	if err := normalizeItemProperties(entry); err != nil {
+		t.Fatal(err)
+	}
 	addItemLinks(entry, &QueryOptions{
 		AssetsURL:       "https://example.lab.platform.acme.com/api/public/share/export",
 		CatalogEndpoint: "https://example.lab.platform.acme.com/api/public/catalog/export/",
@@ -355,7 +359,8 @@ func TestExternalAssetItemKeepsShareCollection(t *testing.T) {
 		}}},
 	})
 	links := entry["links"].([]map[string]interface{})
-	if len(links) != 1 || links[0]["rel"] != "collection" || links[0]["href"] != "https://example.lab.platform.acme.com/api/public/catalog/export" {
+	if len(links) != 2 || links[0]["href"] != "https://example.lab.platform.acme.com/api/public/catalog/export?item=external-item" ||
+		links[1]["rel"] != "collection" || links[1]["href"] != "https://example.lab.platform.acme.com/api/public/catalog/export" {
 		t.Fatalf("missing Collection link for an external asset Item: %#v", links)
 	}
 	if !reflect.DeepEqual(links[0]["auth:refs"], []string{"oauth2-token"}) {

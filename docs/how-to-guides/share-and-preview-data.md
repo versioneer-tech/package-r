@@ -6,6 +6,10 @@ without a packageR account, subject to the deployment's access rules.
 Signed-in users can find share links in the web interface; they cannot change
 the shares.
 
+A package is the file or folder you publish. A share is its configured name,
+path, and access settings. In the platform example, an export is a set of
+files exposed through a share and an S3 gateway.
+
 A deployment can require sign-in for selected shares. The `public` segment in
 the API paths does not mean that access is anonymous. A share password is a
 separate check from the deployment's login rules.
@@ -29,7 +33,7 @@ On a server at `https://example.lab.platform.acme.com`, these links are
 A folder share lets visitors browse its contents and subfolders. A file share
 opens that file. Visitors cannot browse above the shared path.
 
-The package name is part of its URL. It must contain 1 to 40 lowercase letters,
+The share name is part of its URL. It must contain 1 to 40 lowercase letters,
 digits, dots, or hyphens. Shares with different names can use the same owner
 and path, with separate settings.
 
@@ -59,6 +63,38 @@ Pass the password when you add the share:
 The browser asks for the password before it opens the package. API clients send
 the URL-encoded password in `X-SHARE-PASSWORD`. Read passwords from a deployment
 secret and do not write them to logs.
+
+## Maintain a share
+
+A folder share shows the current contents of its path. New and changed objects
+become available through the same link; the share is not a saved copy. Storage
+listings can be cached, so changes may not appear at once.
+
+Stop packageR before you change its database. Use the same `--database` path
+or `PACKAGE_R_DATABASE` value as the server. List the configured shares with:
+
+```bash
+./package-r shares ls
+```
+
+Repeat `shares add` with the same name, owner, and path to replace its settings.
+Supply every option you want to keep. Omitted options clear the password,
+description, expiration, catalog path, asset mappings, and STAC metadata.
+An expiration starts again from the time of this command. A protected share
+also gets a new access token, even when its password stays the same.
+
+There is no share-removal command or runtime API. To remove a share or change
+its owner or path, remove the old definition from the deployment configuration
+and prepare a new database with the users and shares you want to keep. Start
+packageR with that database. Existing sessions and saved display preferences
+are lost. See [runtime state](configuration.md#runtime-state).
+
+| Access value | Lifetime |
+| --- | --- |
+| Share link | Until the share expires or its database definition is removed. No expiration is set by default. |
+| Share access token used by viewers | Until the protected share is replaced, expires, or is removed. It has no separate short lifetime. |
+| packageR login session | Two hours by default; the operator can change it. Replacing the database ends sessions. |
+| Presigned object URL | At most seven days, limited by share expiration and storage credentials. Changing a share password or removing a share does not revoke a URL already issued. |
 
 ## Use a direct object URL
 
@@ -115,12 +151,63 @@ available. For connection errors, see
 
 ## Publish a STAC-compatible Parquet catalog
 
+Put a Parquet catalog inside the shared directory and set `--catalog-name`
+when you add the share. Each row describes one Item and its assets. This small
+example uses the `data` bucket and `admin` owner from
+[Download and run](get-started.md). It needs Python with PyArrow, the AWS CLI,
+and jq.
+
+Create one text asset and a catalog row:
+
+```bash
+mkdir -p catalog-example
+printf 'Hello from packageR.\n' > catalog-example/hello.txt
+python3 - <<'PY'
+import json
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+rows = [{
+    "id": "hello",
+    "datetime": "2026-01-01T00:00:00Z",
+    "bbox": [16.2, 48.1, 16.3, 48.2],
+    "assets": json.dumps({"data": {"href": "hello.txt", "type": "text/plain"}}),
+}]
+pq.write_table(pa.Table.from_pylist(rows), "catalog-example/catalog.parquet")
+PY
+aws s3 cp catalog-example/ s3://data/catalog-example/ --recursive
+```
+
+The AWS CLI uses the storage connection set in Download and run. Stop packageR,
+add the share to the same database, then start it again:
+
+```bash
+./package-r shares add admin catalog-example /catalog-example \
+  --catalog-name=catalog.parquet
+./package-r
+```
+
+In another terminal, follow the Collection's Item link and download its asset:
+
+```bash
+base_url=http://127.0.0.1:8888
+item_url=$(curl -fsS "$base_url/api/public/catalog/catalog-example" | \
+  jq -r '.links[] | select(.rel == "item") | .href')
+asset_url=$(curl -fsS "$item_url" | jq -r '.assets.data.href')
+curl -fL "$asset_url"
+```
+
+The last command prints `Hello from packageR.`. The asset request redirects
+to a presigned object URL.
+
+### Vienna example
+
 The `vienna-s2l2a-26` example contains three Sentinel-2 Collection 1 Level-2A
 scenes from [Earth Search by Element 84](https://earth-search.aws.element84.com/v1/),
 clipped to Vienna. Its catalog follows the
 [STAC GeoParquet specification](https://github.com/radiantearth/stac-geoparquet-spec/blob/main/stac-geoparquet-spec.md).
 
-The screenshots and basic command below use the full `vienna-s2l2a-26` demo,
+The screenshots and command below use the full `vienna-s2l2a-26` demo,
 including `rgb.tif`. The [public and composite exports](#describe-http-and-s3-access)
 use separate directories and catalogs to give RGB files different access rules.
 
@@ -178,77 +265,13 @@ the configured STAC Browser.
 
 ### Describe HTTP and S3 access
 
-Use `--stac-metadata` when a deployment needs HTTP token descriptions or S3
-alternate locations in its STAC documents. Pass one JSON object per share.
-These fields describe access; the gateway and S3 service enforce it.
+Use `--stac-metadata` to describe a gateway's HTTP token requirements and S3
+alternate locations. The gateway and S3 service must enforce those policies.
+See the [metadata reference](../reference-guides/http-api.md#stac-metadata)
+for supported fields and proposed authentication fields.
 
-In the platform example, the anonymous `public` export contains the Vienna
-scenes without `rgb.tif`. The protected `composite` export contains only each
-scene's `rgb.tif`. Each export has its own `catalog.parquet`, with the same
-three scene IDs and acquisition times. Keep protected files outside every
-anonymous shared directory. Removing an asset from a catalog does not prevent
-access to the file through a share.
-
-For example, a gateway can expose `/mybucket/public` as the S3 bucket `public`:
-
-```bash
-./package-r shares add default public /mybucket/public \
-  --password= \
-  --description="Vienna Sentinel-2 scenes" \
-  --catalog-name=catalog.parquet \
-  --stac-metadata='{"s3":{"endpointUrl":"https://example.lab.platform.acme.com","bucket":"public","region":"eu-central-1"}}'
-```
-
-This example needs an existing `default` owner with scope `/` and
-`PACKAGE_R_ROOT=/`. The S3 endpoint must expose the share directory as the root
-of bucket `public` and permit unsigned reads. For a direct S3 endpoint, use this option only
-when the share covers the full bucket. The metadata cannot add a bucket
-prefix or change the endpoint's access policy.
-
-| STAC metadata field | Use |
-| --- | --- |
-| `httpAuth` | Add only when HTTP routes require a bearer token. |
-| `httpAuth.issuerUrl`, `httpAuth.audience` | Required when `httpAuth` is set. Describe the token issuer and accepted audience. |
-| `httpAuth.identityRefs` | Optional list of names in `identities`. The HTTP bearer scheme references these alternative token sources. |
-| `identities` | Shared map of named OIDC token sources. Names use letters, digits, `.`, `_`, or `-`; `oauth2-token` and `s3-export` are reserved. |
-| `identities.<name>.discoveryUrl` | Required OIDC configuration URL; rendered as `openIdConnectUrl`. |
-| `identities.<name>.tokenRequest` | Required `client_id` for a configured client and optional space-separated `scope`. An omitted or empty scope leaves scope selection to that client. |
-| `s3.endpointUrl`, `s3.bucket` | Required when `s3` is set. Give the client endpoint and bucket that expose the share root. |
-| `s3.region` | Optional S3 region; pass it when the endpoint uses one. |
-| `s3.auth` | Describe the S3 access policy with the same fields as `httpAuth`. Required for a protected alternate without `s3.credentialProvider`. |
-| `s3.signingId` | Optional, with `s3.auth`. Use when the endpoint requires one fixed value as both the AWS access key ID and secret access key. |
-| `s3.credentialProvider` | Optional proposed S3 credential settings. Requires `type: jwtSessionToken`, public `signingKeyId` and `signingValue`, and at least one name in `s3.identityRefs`. Cannot be combined with `s3.signingId`. |
-| `s3.identityRefs` | Names in `identities` that become alternatives in `s3-export.auth:refs`. Requires `s3.credentialProvider`. |
-| `discoveryUrl` | Optional field in either auth object. It appears in the scheme description. |
-| `requiredScopes`, `requiredRoles` | Optional fields in either auth object. List only checks the gateway or S3 service applies. |
-| `loginScopes` | Optional field in either auth object. Describe scopes a client can request to get a token; these are not endpoint checks. With identity references, put request scopes in each identity's `tokenRequest.scope` instead. |
-
-The renderer adds an S3 alternate for each relative asset without an existing
-S3 alternate. Asset mappings also apply to these paths. Absolute asset URLs
-do not produce new S3 alternates. With S3 metadata, the Collection includes
-the source Parquet catalog as an asset with HTTP and S3 URLs.
-
-For protected routes, `auth:refs` selects the declared scheme. Issuer,
-audience, required scopes, and roles remain descriptive policy hints.
-With `httpAuth.identityRefs`, clients follow the bearer scheme's `auth:refs`
-to an OIDC identity, obtain its OAuth access token, and send
-`Authorization: Bearer <access_token>`. Each reference list contains
-alternatives. HTTP and S3 can reference the same identity or different ones.
-With `jwtSessionToken`, clients use a configured identity to obtain an OAuth
-access token, then copy it unchanged to the S3 session token. The renderer sets
-`subjectTokenType` to `urn:ietf:params:oauth:token-type:access_token`.
-It does not log in, inspect tokens, or exchange S3 credentials. Client grants,
-redirect URLs, and client authentication remain external configuration.
-Issuer, discovery, and endpoint URLs
-must use HTTP(S) without credentials, a query, or a fragment. Pass policy
-metadata only, never tokens or client secrets.
-
-The `credentialProvider` signing names and `tokenRequest` follow the
-[authentication metadata in the examples](../examples/stac/index.md#authentication).
-They are not defined by the listed Authentication v1.2.0 schema.
-
-See the [rendered STAC documents](../examples/stac/index.md) and
-[ADR-002](../architecture/0002-publish-parquet-catalogs-as-stac.md#example-platform-with-keycloak)
-for the `example` lab on a platform protected by Keycloak. The lab endpoint is
-`https://example.lab.platform.acme.com`, with token audience `example`. The ADR
-includes the command for the protected `composite` share and its gateway rules.
+The [platform recipe](../examples/stac/index.md#example-platform-with-keycloak)
+uses separate `public` and `composite` exports. The anonymous export contains
+Vienna scenes without `rgb.tif`; the protected export contains only those RGB
+files. Keep protected files outside every anonymous shared tree. Removing an
+asset from a catalog does not prevent access to the file through a share.

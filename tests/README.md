@@ -14,7 +14,7 @@ libraries. This can ask for `sudo`. Run setup again after a Playwright update.
 
 ### Requirements
 
-Use the [prerequisites by task](../README.md#setup) for Go/CGO, frontend,
+Use the [prerequisites by task](../CONTRIBUTING.md#setup) for Go/CGO, frontend,
 Python tools, local S3, Chromium, and fixture downloads. Candidate checks have
 additional Docker requirements. All Python test tools use the root uv lock.
 
@@ -37,7 +37,7 @@ also run on its own:
 | `make test-check` | C/C++ library versions, required tools, and a headless Chromium launch |
 | `make test-tooling` | CI selection, secret-scan boundaries, installer and cleanup safety, and release/security gates |
 | `make test-unit` | All Go unit tests |
-| `make test-race` | Race detection in authentication, cache, HTTP, logging, metrics, and rclone storage code |
+| `make test-race` | Race detection in authentication, catalog initialization, cache, HTTP, logging, metrics, and rclone storage code |
 | `make test-integration` | API operations through local rclone S3 |
 | `make test-frontend` | Playwright Chromium browser tests |
 
@@ -61,7 +61,14 @@ uv run --locked --only-group test \
   python scripts/download_sentinel2.py
 ```
 
-The download needs network access. See the
+The download uses three fixed scene IDs and the saved Vienna boundary at
+`scripts/fixtures/vienna-boundary.geojson.gz`
+([City of Vienna Open Government Data](https://data.wien.gv.at/daten/geo),
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). It needs network
+access for the scene metadata and assets.
+Core catalog unit tests create small local Parquet files without the Vienna
+download. DuckDB still needs its `httpfs` extension in the configured cache;
+the first use installs it if missing. See the
 [catalog guide](../docs/how-to-guides/share-and-preview-data.md#publish-a-stac-compatible-parquet-catalog)
 for the source data and format.
 
@@ -78,7 +85,7 @@ It checks:
 - service-root and bucket listings work without a configured bucket list
 - create, copy, rename, delete, and presigned reads work through rclone VFS
 - TUS uploads can resume and abort, and use `HEAD` for offsets
-- public shares support passwords, temporary tokens, and presigned URLs
+- public shares support passwords, share access tokens, and presigned URLs
 - the public and composite exports each contain three Items; public Items
   omit `rgb.tif`, while protected composite Items sign URLs for their own
   storage paths and return the expected file bytes
@@ -134,11 +141,11 @@ The HTML report is in `frontend/playwright-report/`. Failure details are in
 Open the report with `(cd frontend && pnpm exec playwright show-report)`.
 
 The tests do not need a separate STAC Browser checkout. For a manual preview,
-follow the [VS Code setup](../README.md#vs-code).
+follow the [VS Code setup](../CONTRIBUTING.md#vs-code).
 
 ### Select checks for a change
 
-Follow the [local CI sequence](../SECURITY.md#run-checks-locally) to select and
+Follow the [local CI sequence](../CONTRIBUTING.md#run-checks-locally) to select and
 run checks. It covers the shared selector, documentation-only changes,
 builds, and security scans.
 
@@ -157,8 +164,8 @@ Playwright. These tests run only through `make performance`.
 The command enables the `loadtest` build tag and runs four workloads: 1,000
 and 10,000 password-protected public presign requests, each with concurrency
 limits of 32 and 8. Request start times are spread across 30 seconds. The
-simulated object-store operation takes 20 ms; HTTP 429 responses retry after
-25 ms.
+simulated object-store operation takes 20 ms. HTTP 429 retries use random
+delays, first 25–50 ms, then 50–100 ms, and at most 100–200 ms.
 
 Each workload must finish within 31 seconds without failed requests. The
 output reports latency, retries, and maximum active requests. The full run

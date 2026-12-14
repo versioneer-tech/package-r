@@ -153,3 +153,24 @@ func TestSharesAddUpdatesSTACMetadata(t *testing.T) {
 		t.Fatalf("updated share kept stale STAC metadata: %#v", link)
 	}
 }
+
+func TestSharesAddClearsOmittedSettings(t *testing.T) {
+	dbPath, configPath, rootPath := newConfigTestDB(t)
+	runPackageRCommand(t, "--config", configPath, "--database", dbPath, "config", "init", "--root", rootPath)
+	runPackageRCommand(t, "--config", configPath, "--database", dbPath, "users", "add", "admin", "my-password")
+	runPackageRCommand(t, "--config", configPath, "--database", dbPath,
+		"shares", "add", "admin", "test-share", "/files",
+		"--password", "my-password", "--description", "Test data", "--expiration", "1d",
+		"--catalog-name", "catalog.parquet", "--asset-mappings", `[{"from":"s3://data/","to":"."}]`,
+		"--stac-metadata", `{"s3":{"endpointUrl":"https://objects.example","bucket":"data"}}`,
+	)
+	runPackageRCommand(t, "--config", configPath, "--database", dbPath, "shares", "add", "admin", "test-share", "/files")
+	link, err := openTestStorage(t, dbPath).Share.GetByHash("test-share")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if link.PasswordHash != "" || link.Token != "" || link.Description != "" || link.Expire != 0 ||
+		link.CatalogURL != "" || len(link.AssetMappings) != 0 || link.STAC != nil {
+		t.Fatal("omitted settings remained in the stored share")
+	}
+}
