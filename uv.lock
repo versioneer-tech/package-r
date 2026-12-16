@@ -1039,7 +1039,7 @@ wheels = [
 ]
 
 [[package]]
-name = "package-r-docs"
+name = "package-r-tools"
 version = "0.0.0"
 source = { virtual = "." }
 default-groups = ["docs", "test", "tools"]
