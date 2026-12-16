@@ -270,7 +270,7 @@ test.describe("packageR use-case UI", () => {
 
     await page.goto("/files/");
 
-    await expect(page.getByLabel(dataset)).toBeVisible();
+    await expect(page.getByLabel(dataset, { exact: true })).toBeVisible();
     expect(pageErrors).toEqual([]);
     await normalizeRelativeTimes(page);
     await compareScreenshot(
