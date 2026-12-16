@@ -1,0 +1,231 @@
+{
+  "assets": {
+    "rgb": {
+      "alternate": {
+        "s3": {
+          "auth:refs": [
+            "s3-export"
+          ],
+          "href": "s3://enhanced/S2B_T33UWP_20260814T095452_L2A/rgb.tif",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "auth:refs": [
+        "oauth2-token"
+      ],
+      "description": "RGB from calibrated surface reflectance 0-1, scaled to 0-255 and truncated, then Gamma RGB 1.5 Sigmoidal RGB 6 0.3 Saturation 1. Each observation is processed separately. Exclude pixels with cloud probability \u003e= 50% or missing cloud/RGB data. Cloud probabilities use nearest-neighbor resampling. The internal mask marks excluded pixels. Shadows and snow are not separately masked.",
+      "eo:bands": [
+        {
+          "common_name": "red",
+          "name": "red"
+        },
+        {
+          "common_name": "green",
+          "name": "green"
+        },
+        {
+          "common_name": "blue",
+          "name": "blue"
+        }
+      ],
+      "gsd": 10,
+      "href": "https://example.lab.platform.acme.com/api/public/share/enhanced/S2B_T33UWP_20260814T095452_L2A/rgb.tif?presign\u0026followRedirect",
+      "proj:code": "EPSG:32633",
+      "proj:shape": [
+        2387,
+        2231
+      ],
+      "proj:transform": [
+        10,
+        0,
+        587470,
+        0,
+        -10,
+        5353080
+      ],
+      "raster:bands": [
+        {
+          "data_type": "uint8",
+          "spatial_resolution": 10,
+          "statistics": {
+            "maximum": 255,
+            "minimum": 0,
+            "valid_percent": 99.95793740823454
+          }
+        },
+        {
+          "data_type": "uint8",
+          "spatial_resolution": 10,
+          "statistics": {
+            "maximum": 255,
+            "minimum": 0,
+            "valid_percent": 99.95793740823454
+          }
+        },
+        {
+          "data_type": "uint8",
+          "spatial_resolution": 10,
+          "statistics": {
+            "maximum": 255,
+            "minimum": 0,
+            "valid_percent": 99.95793740823454
+          }
+        }
+      ],
+      "roles": [
+        "visual"
+      ],
+      "title": "Vienna enhanced RGB",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized"
+    }
+  },
+  "bbox": [
+    16.17510305462538,
+    48.10668751736761,
+    16.480910099625905,
+    48.32485172090121
+  ],
+  "collection": "enhanced",
+  "geometry": {
+    "coordinates": [
+      [
+        [
+          16.17510305462538,
+          48.10668751736761
+        ],
+        [
+          16.480910099625905,
+          48.10668751736761
+        ],
+        [
+          16.480910099625905,
+          48.32485172090121
+        ],
+        [
+          16.17510305462538,
+          48.32485172090121
+        ],
+        [
+          16.17510305462538,
+          48.10668751736761
+        ]
+      ]
+    ],
+    "type": "Polygon"
+  },
+  "id": "S2B_T33UWP_20260814T095452_L2A",
+  "links": [
+    {
+      "auth:refs": [
+        "oauth2-token"
+      ],
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/enhanced?item=S2B_T33UWP_20260814T095452_L2A",
+      "rel": "self",
+      "type": "application/geo+json"
+    },
+    {
+      "auth:refs": [
+        "oauth2-token"
+      ],
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/enhanced",
+      "rel": "collection",
+      "type": "application/json"
+    },
+    {
+      "href": "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice",
+      "rel": "license",
+      "type": "application/pdf"
+    }
+  ],
+  "properties": {
+    "auth:schemes": {
+      "oauth2-token": {
+        "auth:refs": [
+          "platform-identity"
+        ],
+        "description": "Issuer: https://identity.acme.com/realms/acme; Audience: example.",
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "platform-identity": {
+        "openIdConnectUrl": "https://identity.acme.com/realms/acme/.well-known/openid-configuration",
+        "tokenRequest": {
+          "client_id": "eoapi",
+          "scope": "openid s3_exports"
+        },
+        "type": "openIdConnect"
+      },
+      "s3-export": {
+        "auth:refs": [
+          "platform-identity"
+        ],
+        "credentialProvider": {
+          "signingKeyId": "example.s3.enhanced",
+          "signingValue": "example.s3.enhanced",
+          "subjectTokenType": "urn:ietf:params:oauth:token-type:access_token",
+          "type": "jwtSessionToken"
+        },
+        "description": "Issuer: https://identity.acme.com/realms/acme; Audience: example.",
+        "type": "s3"
+      }
+    },
+    "constellation": "sentinel-2",
+    "datetime": "2026-08-14T09:57:19.897Z",
+    "description": "Contains modified Copernicus Sentinel data 2026.",
+    "instruments": [
+      "msi"
+    ],
+    "license": "other",
+    "platform": "sentinel-2b",
+    "processing:lineage": "Input scene: S2B_T33UWP_20260814T095452_L2A. RGB from calibrated surface reflectance 0-1, scaled to 0-255 and truncated, then Gamma RGB 1.5 Sigmoidal RGB 6 0.3 Saturation 1. Each observation is processed separately. Exclude pixels with cloud probability \u003e= 50% or missing cloud/RGB data. Cloud probabilities use nearest-neighbor resampling. The internal mask marks excluded pixels. Shadows and snow are not separately masked. Recipe: https://sentinel-hub.github.io/titiler-openeo/notebooks/manhattan/",
+    "processing:software": {
+      "numpy": "2.5.5",
+      "rasterio": "1.5.2"
+    },
+    "renders": {
+      "rgb": {
+        "assets": [
+          "rgb"
+        ],
+        "rescale": [
+          [
+            0,
+            255
+          ],
+          [
+            0,
+            255
+          ],
+          [
+            0,
+            255
+          ]
+        ],
+        "title": "Enhanced true color"
+      }
+    },
+    "storage:schemes": {
+      "s3-export": {
+        "bucket": "enhanced",
+        "platform": "https://example.lab.platform.acme.com",
+        "region": "eu-central-1",
+        "type": "custom-s3"
+      }
+    },
+    "title": "Vienna enhanced RGB · 2026-08-14 · Sentinel-2B · 33UWP"
+  },
+  "stac_extensions": [
+    "https://stac-extensions.github.io/eo/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/projection/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/processing/v1.2.0/schema.json",
+    "https://stac-extensions.github.io/render/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/authentication/v1.2.0/schema.json",
+    "https://stac-extensions.github.io/storage/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/alternate-assets/v1.2.0/schema.json"
+  ],
+  "stac_version": "1.1.0",
+  "type": "Feature"
+}

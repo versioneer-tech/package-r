@@ -1,0 +1,92 @@
+{
+  "assets": {
+    "catalog": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/catalog.parquet",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/catalog.parquet?presign\u0026followRedirect",
+      "roles": [
+        "metadata"
+      ],
+      "type": "application/vnd.apache.parquet"
+    }
+  },
+  "description": "Vienna Sentinel-2 scenes",
+  "extent": {
+    "spatial": {
+      "bbox": [
+        [
+          16.174966689632456,
+          48.10520174861492,
+          16.586359695887285,
+          48.324853104703834
+        ]
+      ]
+    },
+    "temporal": {
+      "interval": [
+        [
+          "2026-02-18T10:07:11.476Z",
+          "2026-08-14T09:57:19.897Z"
+        ]
+      ]
+    }
+  },
+  "id": "public",
+  "license": "other",
+  "links": [
+    {
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/public",
+      "rel": "self",
+      "type": "application/json"
+    },
+    {
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/public?item=S2B_T33UXP_20260218T100524_L2A",
+      "rel": "item",
+      "title": "Vienna crop · 2026-02-18 · Sentinel-2B · 33UXP",
+      "type": "application/geo+json"
+    },
+    {
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/public?item=S2B_T33UXP_20260519T100022_L2A",
+      "rel": "item",
+      "title": "Vienna crop · 2026-05-19 · Sentinel-2B · 33UXP",
+      "type": "application/geo+json"
+    },
+    {
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/public?item=S2B_T33UWP_20260814T095452_L2A",
+      "rel": "item",
+      "title": "Vienna crop · 2026-08-14 · Sentinel-2B · 33UWP",
+      "type": "application/geo+json"
+    },
+    {
+      "href": "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice",
+      "rel": "license",
+      "type": "application/pdf"
+    },
+    {
+      "href": "https://creativecommons.org/licenses/by/4.0/",
+      "rel": "license",
+      "type": "text/html"
+    }
+  ],
+  "stac_extensions": [
+    "https://stac-extensions.github.io/storage/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/alternate-assets/v1.2.0/schema.json"
+  ],
+  "stac_version": "1.1.0",
+  "storage:schemes": {
+    "s3-export": {
+      "bucket": "public",
+      "platform": "https://example.lab.platform.acme.com",
+      "region": "eu-central-1",
+      "type": "custom-s3"
+    }
+  },
+  "title": "Vienna Sentinel-2 scenes",
+  "type": "Collection"
+}

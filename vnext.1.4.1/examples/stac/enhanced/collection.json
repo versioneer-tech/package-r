@@ -1,0 +1,137 @@
+{
+  "assets": {
+    "catalog": {
+      "alternate": {
+        "s3": {
+          "auth:refs": [
+            "s3-export"
+          ],
+          "href": "s3://enhanced/catalog.parquet",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "auth:refs": [
+        "oauth2-token"
+      ],
+      "href": "https://example.lab.platform.acme.com/api/public/share/enhanced/catalog.parquet?presign\u0026followRedirect",
+      "roles": [
+        "metadata"
+      ],
+      "type": "application/vnd.apache.parquet"
+    }
+  },
+  "auth:schemes": {
+    "oauth2-token": {
+      "auth:refs": [
+        "platform-identity"
+      ],
+      "description": "Issuer: https://identity.acme.com/realms/acme; Audience: example.",
+      "scheme": "bearer",
+      "type": "http"
+    },
+    "platform-identity": {
+      "openIdConnectUrl": "https://identity.acme.com/realms/acme/.well-known/openid-configuration",
+      "tokenRequest": {
+        "client_id": "eoapi",
+        "scope": "openid s3_exports"
+      },
+      "type": "openIdConnect"
+    },
+    "s3-export": {
+      "auth:refs": [
+        "platform-identity"
+      ],
+      "credentialProvider": {
+        "signingKeyId": "example.s3.enhanced",
+        "signingValue": "example.s3.enhanced",
+        "subjectTokenType": "urn:ietf:params:oauth:token-type:access_token",
+        "type": "jwtSessionToken"
+      },
+      "description": "Issuer: https://identity.acme.com/realms/acme; Audience: example.",
+      "type": "s3"
+    }
+  },
+  "description": "Vienna enhanced RGB",
+  "extent": {
+    "spatial": {
+      "bbox": [
+        [
+          16.17510305462538,
+          48.10529168459065,
+          16.586359695887285,
+          48.32485172090121
+        ]
+      ]
+    },
+    "temporal": {
+      "interval": [
+        [
+          "2026-02-18T10:07:11.476Z",
+          "2026-08-14T09:57:19.897Z"
+        ]
+      ]
+    }
+  },
+  "id": "enhanced",
+  "license": "other",
+  "links": [
+    {
+      "auth:refs": [
+        "oauth2-token"
+      ],
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/enhanced",
+      "rel": "self",
+      "type": "application/json"
+    },
+    {
+      "auth:refs": [
+        "oauth2-token"
+      ],
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/enhanced?item=S2B_T33UXP_20260218T100524_L2A",
+      "rel": "item",
+      "title": "Vienna enhanced RGB · 2026-02-18 · Sentinel-2B · 33UXP",
+      "type": "application/geo+json"
+    },
+    {
+      "auth:refs": [
+        "oauth2-token"
+      ],
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/enhanced?item=S2B_T33UXP_20260519T100022_L2A",
+      "rel": "item",
+      "title": "Vienna enhanced RGB · 2026-05-19 · Sentinel-2B · 33UXP",
+      "type": "application/geo+json"
+    },
+    {
+      "auth:refs": [
+        "oauth2-token"
+      ],
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/enhanced?item=S2B_T33UWP_20260814T095452_L2A",
+      "rel": "item",
+      "title": "Vienna enhanced RGB · 2026-08-14 · Sentinel-2B · 33UWP",
+      "type": "application/geo+json"
+    },
+    {
+      "href": "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice",
+      "rel": "license",
+      "type": "application/pdf"
+    }
+  ],
+  "stac_extensions": [
+    "https://stac-extensions.github.io/authentication/v1.2.0/schema.json",
+    "https://stac-extensions.github.io/storage/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/alternate-assets/v1.2.0/schema.json"
+  ],
+  "stac_version": "1.1.0",
+  "storage:schemes": {
+    "s3-export": {
+      "bucket": "enhanced",
+      "platform": "https://example.lab.platform.acme.com",
+      "region": "eu-central-1",
+      "type": "custom-s3"
+    }
+  },
+  "title": "Vienna enhanced RGB",
+  "type": "Collection"
+}

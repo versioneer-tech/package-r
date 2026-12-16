@@ -1,0 +1,491 @@
+{
+  "assets": {
+    "blue": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/S2B_T33UXP_20260519T100022_L2A/blue.tif",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "eo:bands": [
+        {
+          "center_wavelength": 0.49,
+          "common_name": "blue",
+          "full_width_half_max": 0.098,
+          "name": "B02"
+        }
+      ],
+      "gsd": 10,
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/blue.tif?presign\u0026followRedirect",
+      "proj:code": "EPSG:32633",
+      "proj:shape": [
+        2387,
+        1760
+      ],
+      "proj:transform": [
+        10,
+        0,
+        600000,
+        0,
+        -10,
+        5353080
+      ],
+      "raster:bands": [
+        {
+          "data_type": "uint16",
+          "nodata": 0,
+          "offset": -0.1,
+          "scale": 0.0001,
+          "spatial_resolution": 10
+        }
+      ],
+      "roles": [
+        "data",
+        "reflectance"
+      ],
+      "title": "Blue - 10m",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized"
+    },
+    "cloud": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/S2B_T33UXP_20260519T100022_L2A/cloud.tif",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "gsd": 20,
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/cloud.tif?presign\u0026followRedirect",
+      "proj:code": "EPSG:32633",
+      "proj:shape": [
+        1194,
+        880
+      ],
+      "proj:transform": [
+        20,
+        0,
+        600000,
+        0,
+        -20,
+        5353080
+      ],
+      "raster:bands": [
+        {
+          "data_type": "uint8",
+          "nodata": 255,
+          "spatial_resolution": 20
+        }
+      ],
+      "roles": [
+        "data",
+        "cloud"
+      ],
+      "title": "Cloud Probabilities",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized"
+    },
+    "granule_metadata": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/S2B_T33UXP_20260519T100022_L2A/granule_metadata.xml",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "description": "Upstream metadata for the full source tile or product, before the Vienna crop.",
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/granule_metadata.xml?presign\u0026followRedirect",
+      "roles": [
+        "metadata"
+      ],
+      "type": "application/xml"
+    },
+    "green": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/S2B_T33UXP_20260519T100022_L2A/green.tif",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "eo:bands": [
+        {
+          "center_wavelength": 0.56,
+          "common_name": "green",
+          "full_width_half_max": 0.045,
+          "name": "B03"
+        }
+      ],
+      "gsd": 10,
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/green.tif?presign\u0026followRedirect",
+      "proj:code": "EPSG:32633",
+      "proj:shape": [
+        2387,
+        1760
+      ],
+      "proj:transform": [
+        10,
+        0,
+        600000,
+        0,
+        -10,
+        5353080
+      ],
+      "raster:bands": [
+        {
+          "data_type": "uint16",
+          "nodata": 0,
+          "offset": -0.1,
+          "scale": 0.0001,
+          "spatial_resolution": 10
+        }
+      ],
+      "roles": [
+        "data",
+        "reflectance"
+      ],
+      "title": "Green - 10m",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized"
+    },
+    "nir": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/S2B_T33UXP_20260519T100022_L2A/nir.tif",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "eo:bands": [
+        {
+          "center_wavelength": 0.842,
+          "common_name": "nir",
+          "full_width_half_max": 0.145,
+          "name": "B08"
+        }
+      ],
+      "gsd": 10,
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/nir.tif?presign\u0026followRedirect",
+      "proj:code": "EPSG:32633",
+      "proj:shape": [
+        2387,
+        1760
+      ],
+      "proj:transform": [
+        10,
+        0,
+        600000,
+        0,
+        -10,
+        5353080
+      ],
+      "raster:bands": [
+        {
+          "data_type": "uint16",
+          "nodata": 0,
+          "offset": -0.1,
+          "scale": 0.0001,
+          "spatial_resolution": 10
+        }
+      ],
+      "roles": [
+        "data",
+        "reflectance"
+      ],
+      "title": "NIR 1 - 10m",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized"
+    },
+    "overview": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/S2B_T33UXP_20260519T100022_L2A/overview.tif",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "eo:bands": [
+        {
+          "center_wavelength": 0.665,
+          "common_name": "red",
+          "full_width_half_max": 0.038,
+          "name": "B04"
+        },
+        {
+          "center_wavelength": 0.56,
+          "common_name": "green",
+          "full_width_half_max": 0.045,
+          "name": "B03"
+        },
+        {
+          "center_wavelength": 0.49,
+          "common_name": "blue",
+          "full_width_half_max": 0.098,
+          "name": "B02"
+        }
+      ],
+      "gsd": 10,
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/overview.tif?presign\u0026followRedirect",
+      "proj:code": "EPSG:32633",
+      "proj:shape": [
+        2387,
+        1760
+      ],
+      "proj:transform": [
+        10,
+        0,
+        600000,
+        0,
+        -10,
+        5353080
+      ],
+      "raster:bands": [
+        {
+          "data_type": "uint8",
+          "nodata": 0,
+          "spatial_resolution": 10
+        },
+        {
+          "data_type": "uint8",
+          "nodata": 0,
+          "spatial_resolution": 10
+        },
+        {
+          "data_type": "uint8",
+          "nodata": 0,
+          "spatial_resolution": 10
+        }
+      ],
+      "roles": [
+        "visual"
+      ],
+      "title": "True color image",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized"
+    },
+    "product_metadata": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/S2B_T33UXP_20260519T100022_L2A/product_metadata.xml",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "description": "Upstream metadata for the full source tile or product, before the Vienna crop.",
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/product_metadata.xml?presign\u0026followRedirect",
+      "roles": [
+        "metadata"
+      ],
+      "type": "application/xml"
+    },
+    "red": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/S2B_T33UXP_20260519T100022_L2A/red.tif",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "eo:bands": [
+        {
+          "center_wavelength": 0.665,
+          "common_name": "red",
+          "full_width_half_max": 0.038,
+          "name": "B04"
+        }
+      ],
+      "gsd": 10,
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/red.tif?presign\u0026followRedirect",
+      "proj:code": "EPSG:32633",
+      "proj:shape": [
+        2387,
+        1760
+      ],
+      "proj:transform": [
+        10,
+        0,
+        600000,
+        0,
+        -10,
+        5353080
+      ],
+      "raster:bands": [
+        {
+          "data_type": "uint16",
+          "nodata": 0,
+          "offset": -0.1,
+          "scale": 0.0001,
+          "spatial_resolution": 10
+        }
+      ],
+      "roles": [
+        "data",
+        "reflectance"
+      ],
+      "title": "Red - 10m",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized"
+    },
+    "snow": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/S2B_T33UXP_20260519T100022_L2A/snow.tif",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "gsd": 20,
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/snow.tif?presign\u0026followRedirect",
+      "proj:code": "EPSG:32633",
+      "proj:shape": [
+        1194,
+        880
+      ],
+      "proj:transform": [
+        20,
+        0,
+        600000,
+        0,
+        -20,
+        5353080
+      ],
+      "raster:bands": [
+        {
+          "data_type": "uint8",
+          "nodata": 255,
+          "spatial_resolution": 20
+        }
+      ],
+      "roles": [
+        "data",
+        "snow-ice"
+      ],
+      "title": "Snow Probabilities",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized"
+    },
+    "tileinfo_metadata": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/S2B_T33UXP_20260519T100022_L2A/tileinfo_metadata.json",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "description": "Upstream metadata for the full source tile or product, before the Vienna crop.",
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UXP_20260519T100022_L2A/tileinfo_metadata.json?presign\u0026followRedirect",
+      "roles": [
+        "metadata"
+      ],
+      "type": "application/json"
+    },
+    "vienna_boundary": {
+      "alternate": {
+        "s3": {
+          "href": "s3://public/vienna-boundary.geojson",
+          "storage:refs": [
+            "s3-export"
+          ]
+        }
+      },
+      "description": "City of Vienna Open Government Data, CC BY 4.0",
+      "href": "https://example.lab.platform.acme.com/api/public/share/public/vienna-boundary.geojson?presign\u0026followRedirect",
+      "license": "CC-BY-4.0",
+      "proj:code": "EPSG:4326",
+      "roles": [
+        "metadata"
+      ],
+      "title": "Vienna administrative boundary",
+      "type": "application/geo+json"
+    }
+  },
+  "bbox": [
+    16.343388206159478,
+    48.10520174861492,
+    16.586359695887285,
+    48.32299359792704
+  ],
+  "collection": "public",
+  "geometry": {
+    "coordinates": [
+      [
+        [
+          16.343388206159478,
+          48.10520174861492
+        ],
+        [
+          16.586359695887285,
+          48.10520174861492
+        ],
+        [
+          16.586359695887285,
+          48.32299359792704
+        ],
+        [
+          16.343388206159478,
+          48.32299359792704
+        ],
+        [
+          16.343388206159478,
+          48.10520174861492
+        ]
+      ]
+    ],
+    "type": "Polygon"
+  },
+  "id": "S2B_T33UXP_20260519T100022_L2A",
+  "links": [
+    {
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/public?item=S2B_T33UXP_20260519T100022_L2A",
+      "rel": "self",
+      "type": "application/geo+json"
+    },
+    {
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/public",
+      "rel": "collection",
+      "type": "application/json"
+    },
+    {
+      "href": "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice",
+      "rel": "license",
+      "type": "application/pdf"
+    },
+    {
+      "href": "https://creativecommons.org/licenses/by/4.0/",
+      "rel": "license",
+      "type": "text/html"
+    }
+  ],
+  "properties": {
+    "constellation": "sentinel-2",
+    "datetime": "2026-05-19T10:07:11.493Z",
+    "description": "Contains modified Copernicus Sentinel data 2026.",
+    "instruments": [
+      "msi"
+    ],
+    "license": "other",
+    "platform": "sentinel-2b",
+    "storage:schemes": {
+      "s3-export": {
+        "bucket": "public",
+        "platform": "https://example.lab.platform.acme.com",
+        "region": "eu-central-1",
+        "type": "custom-s3"
+      }
+    },
+    "title": "Vienna crop · 2026-05-19 · Sentinel-2B · 33UXP"
+  },
+  "stac_extensions": [
+    "https://stac-extensions.github.io/eo/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/projection/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/storage/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/alternate-assets/v1.2.0/schema.json"
+  ],
+  "stac_version": "1.1.0",
+  "type": "Feature"
+}
