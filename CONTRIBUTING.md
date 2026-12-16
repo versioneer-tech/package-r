@@ -286,7 +286,7 @@ so publication retrieves the same candidate/report artifact IDs. Do not use
 **Re-run all jobs** after a draft or versioned image exists: a new build or scan
 is a different pair and cannot replace the saved release content.
 
-The release job verifies the current policy and expiry, compares existing asset
+The release job verifies the current [risk acceptances](SECURITY.md#temporary-vulnerability-exceptions), compares existing asset
 bytes, and resumes missing draft uploads. It also checks both versioned image
 tags before copying. A published release must already have every checked asset.
 The job can then retry the `latest` image alias and documentation steps.

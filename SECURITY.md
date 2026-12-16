@@ -84,35 +84,11 @@ replace scans of published artifacts.
 
 ### Blocking policy and reports
 
-All Trivy scans retain every severity and use this policy:
+CRITICAL and HIGH findings block release until fixed or covered by a current
+risk acceptance. All findings stay in the reports.
 
-| Finding | Result |
-| --- | --- |
-| CRITICAL, with or without a fix | Block |
-| HIGH with a fix | Block |
-| HIGH without a fix | Block without a matching, current assessment; report separately |
-| MEDIUM, LOW, or UNKNOWN | Report |
-| Unsupported image OS, scanner error, or missing required inventory, report, or SBOM | Block |
-
-[scripts/unfixed-high-assessments.json](scripts/unfixed-high-assessments.json)
-contains separate assessment records in a schema 1 `assessments` list. Each
-record needs `scope`, `dependencies_sha256`, `advisory`, `package`, `installed_version`,
-`owner`, `reason`, and `expires_on`. Supply `mitigation` or a justified
-`mitigation_unavailable_reason`. Advisory IDs must be CVE or GHSA identifiers.
-
-Records match the advisory, package, installed version, and scope (`image`,
-`go`, or `frontend`). `dependencies_sha256` is the scope's exact package
-inventory checksum from `scan-summary.json`: package types, names, versions,
-PURLs, source-package versions, architecture, and OS identity. It excludes scan
-paths, timestamps, and the application's own Go module version, which embeds
-the commit. A changed dependency inventory needs a new assessment. This permits
-review before a release commit without embedding its future artifact digest.
-
-The saved reports remain bound to the exact candidate. Missing, mismatched, or expired
-assessments block the scan and publication. Expiry is the start of `expires_on`
-in UTC. Publication checks the current records and date again; changed records
-require another scan. These records cannot accept CRITICAL or fixable HIGH
-findings. An empty assessment list grants no acceptance and needs no dates.
+Unsupported image OS, scanner failures, and missing required inventories,
+reports, or SBOMs also block release.
 
 Required inventories include image OS packages, the versioned Go standard
 library, and frontend production dependencies. All three reports and CycloneDX
@@ -127,26 +103,15 @@ module. These checks do not scan DuckDB's C++ code or extensions separately.
 
 ### Temporary vulnerability exceptions
 
-[scripts/vulnerability-exceptions.json](scripts/vulnerability-exceptions.json)
-has an empty `exceptions` list until the repository owner accepts an image.
-Schema 4 uses shared `owner`, `reason`, `mitigation`, `tracking`, `accepted_on`,
-and `expires_on` fields. Complete these fields before adding an exact immutable
-`image` reference such as `repository@sha256:<digest>`. Each entry must also
-contain a nonempty `cves` list of unique CVE or GHSA identifiers. A tag alone
-does not qualify. An empty exception policy needs no assessment fields or
-review dates. Dates use ISO format; acceptance starts on `accepted_on` and ends at
-the start of `expires_on`, in UTC.
+Each acceptance names the finding, its owner, the reason, and an expiry date.
+Explain the mitigation, or why none is available. Limit acceptance to the
+reviewed image or dependencies.
 
-An active exception accepts only the listed advisories in that exact image
-scan until expiry. Newly discovered advisories remain blocking. It
-cannot accept binary or frontend findings, govulncheck results, secrets,
-unsupported OS, scanner failures, or missing inventory, reports, or SBOMs.
+CI checks the current records and expiry before publication. Acceptance ends
+at the start of the expiry date in UTC. Review it before renewal.
 
-Scans retain complete reports, the policy, and its checksum. Summaries list
-accepted findings, image identity, and expiry. Before publication,
-`make security-verify` checks the current policy checksum and applies the
-current policy and UTC date again. Any policy change requires another scan.
-Expired or future acceptances leave findings blocking.
+Current records are in the [image policy](scripts/vulnerability-exceptions.json)
+and [dependency policy](scripts/unfixed-high-assessments.json).
 
 ### Release gate
 
@@ -182,14 +147,9 @@ Notes use the matching CHANGELOG section plus GitHub's generated notes. RCs
 can use the base version's section. A missing or empty section blocks release.
 Images receive the release tag and an additional `-amd64` tag; RCs are prereleases.
 
-If publication fails partway, some destinations can already contain artifacts.
-Retries compare existing asset bytes and versioned image digests. They do not
-replace differing content or add missing assets to an already published release.
-`publication.json` binds the draft to the saved candidate/report artifact IDs
-and hashes. The report archive has fixed headers and file order, so retries
-produce the same bytes. See [release recovery](CONTRIBUTING.md#retry-publication)
-for the supported retry procedure. These checks do not lock registry tags
-against changes made outside this workflow.
+Publication resumes from the saved candidate and reports. Follow the
+[retry procedure](CONTRIBUTING.md#retry-publication). These checks cannot
+prevent registry tag changes made outside the workflow.
 
 ### Daily release scans
 
