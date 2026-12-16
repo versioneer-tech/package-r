@@ -277,3 +277,21 @@ git push origin "$release_tag"
 The workflow reuses full validation or runs the missing full cycle. A
 documentation-only commit needs no manual Tests run. The tag needs no message;
 notes come from `CHANGELOG.md`. Later edits do not change a published release.
+
+### Retry publication
+
+For a failed release or documentation job, use **Re-run failed jobs** in the
+same Actions run. Successful candidate and security jobs keep their outputs,
+so publication retrieves the same candidate/report artifact IDs. Do not use
+**Re-run all jobs** after a draft or versioned image exists: a new build or scan
+is a different pair and cannot replace the saved release content.
+
+The release job verifies the current policy and expiry, compares existing asset
+bytes, and resumes missing draft uploads. It also checks both versioned image
+tags before copying. A published release must already have every checked asset.
+The job can then retry the `latest` image alias and documentation steps.
+
+Use the release's `publication.json` to identify the saved pair and
+`release-checksums.txt` to verify its assets. Candidates expire after seven days.
+If the pair is unavailable or its acceptance expired, stop recovery and prepare
+a new version with current checks. Keep existing assets and tags intact.

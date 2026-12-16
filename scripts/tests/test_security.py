@@ -40,7 +40,8 @@ class ReleaseSelectionTests(unittest.TestCase):
         ]})
 
     def test_first_release_candidate_and_empty_repository(self):
-        self.assertEqual(security.select_releases([]), {"include": []})
+        with self.assertRaisesRegex(ValueError, "No published artifacts selected"):
+            security.select_releases([])
         self.assertEqual(security.select_releases([self.release("vnext.1.0.0-rc.1")]), {"include": [
             {"tag": "vnext.1.0.0-rc.1", "manifest": True},
         ]})
@@ -64,6 +65,11 @@ class SecurityGateTests(unittest.TestCase):
         self.policy_patch = patch.object(security, "VULNERABILITY_EXCEPTIONS", self.policy_path)
         self.policy_patch.start()
         self.addCleanup(self.policy_patch.stop)
+        self.assessments_path = self.root / "unfixed-high-assessments.json"
+        shutil.copyfile(security.UNFIXED_HIGH_ASSESSMENTS, self.assessments_path)
+        assessment_patch = patch.object(security, "UNFIXED_HIGH_ASSESSMENTS", self.assessments_path)
+        assessment_patch.start()
+        self.addCleanup(assessment_patch.stop)
         self.source = self.root / "source"
         self.candidate = self.root / "candidate"
         self.reports = self.root / "reports"
@@ -111,11 +117,13 @@ class SecurityGateTests(unittest.TestCase):
             security.write_json(self.reports / f"{name}.json", report)
             security.write_json(self.reports / f"{name}.cdx.json", self.sbom())
         shutil.copyfile(self.policy_path, self.reports / self.policy_path.name)
+        shutil.copyfile(self.assessments_path, self.reports / self.assessments_path.name)
         self.summary = {
             "passed": True,
             "candidate_manifest_sha256": security.sha256(self.candidate / "security-manifest.json"),
             "image": self.reference,
             "vulnerability_exceptions_sha256": security.sha256(self.policy_path),
+            "unfixed_high_assessments_sha256": security.sha256(self.assessments_path),
             "reports": {path.name: security.sha256(path) for path in self.reports.iterdir()},
         }
         security.write_json(self.reports / "scan-summary.json", self.summary)
@@ -127,10 +135,10 @@ class SecurityGateTests(unittest.TestCase):
 
     def accept_image(self, reference=None):
         policy = {
-            "schema": 3, "owner": "Test maintainer", "reason": "Test image acceptance",
+            "schema": 4, "owner": "Test maintainer", "reason": "Test image acceptance",
             "mitigation": "Test network restrictions", "tracking": "https://example.com/test-review",
             "accepted_on": "2026-12-02", "expires_on": "2026-12-09",
-            "exceptions": [{"image": reference or self.reference}],
+            "exceptions": [{"image": reference or self.reference, "cves": ["CVE-2026-1234", "GHSA-abcd-efgh-2345"]}],
         }
         security.write_json(self.policy_path, policy)
         return policy
@@ -157,6 +165,8 @@ class SecurityGateTests(unittest.TestCase):
             )
 
     def test_invalid_exception_policies_are_rejected(self):
+        security.write_json(self.policy_path, {"schema": 4, "exceptions": []})
+        self.assertEqual(security.load_vulnerability_exceptions(), {})
         policy = self.accept_image()
         for changes in (
             {"schema": 2}, {"exceptions": {}}, {"owner": ""}, {"reason": ""}, {"mitigation": ""},
@@ -165,17 +175,21 @@ class SecurityGateTests(unittest.TestCase):
             {"exceptions": [{"image": "test-image:latest"}]},
             {"exceptions": [{"image": "test-image@sha256:abc"}]},
             {"exceptions": [None]}, {"exceptions": policy["exceptions"] * 2},
+            *[{"exceptions": [{"image": self.reference, **fields}]} for fields in (
+                {}, {"cves": []}, {"cves": "CVE-2026-1234"}, {"cves": ["*"]},
+                {"cves": ["CVE-2026-1234", "CVE-2026-1234"]}, {"cves": [None]},
+            )],
         ):
             with self.subTest(changes=changes):
                 security.write_json(self.policy_path, {**policy, **changes})
                 with self.assertRaises(ValueError):
                     security.load_vulnerability_exceptions()
 
-    def test_active_image_exception_accepts_new_blocking_findings_and_retains_reports(self):
+    def test_image_exception_accepts_only_listed_advisories_and_retains_reports(self):
         self.accept_image()
         findings = [
-            {"VulnerabilityID": "TEST-NEW-CRITICAL", "Severity": "CRITICAL", "PkgName": "test-os", "InstalledVersion": "1"},
-            {"VulnerabilityID": "TEST-HIGH", "Severity": "HIGH", "FixedVersion": "2"},
+            {"VulnerabilityID": "CVE-2026-1234", "Severity": "CRITICAL", "PkgName": "test-os", "InstalledVersion": "1"},
+            {"VulnerabilityID": "GHSA-abcd-efgh-2345", "Severity": "HIGH", "FixedVersion": "2"},
         ]
         self.image["Results"][1]["Vulnerabilities"] = findings
         self.assertEqual(self.scan_candidate(), 0)
@@ -189,12 +203,86 @@ class SecurityGateTests(unittest.TestCase):
             self.assertEqual(item["exception"]["image"], self.reference)
         self.assertEqual(json.loads((self.reports / "image.json").read_text()), self.image)
         text = (self.reports / "summary.md").read_text()
-        self.assertIn("TEST-NEW-CRITICAL", text)
+        self.assertIn("CVE-2026-1234", text)
         self.assertIn("2026-12-09 (UTC)", text)
         security.verify(self.candidate, self.reports, date(2026, 12, 3))
+        self.image["Results"][1]["Vulnerabilities"].append({
+            "VulnerabilityID": "CVE-2026-9999", "Severity": "CRITICAL",
+        })
+        self.assertEqual(self.scan_candidate(), 1)
+        summary = json.loads((self.reports / "scan-summary.json").read_text())
+        self.assertEqual(summary["scopes"]["image"]["ids"], ["CVE-2026-9999"])
+
+    def test_unfixed_high_requires_an_exact_assessment_and_rechecks_at_publication(self):
+        finding = {"VulnerabilityID": "CVE-2026-1234", "Severity": "HIGH",
+                   "PkgName": "test-runtime", "InstalledVersion": "1.0.0"}
+        entries = []
+        for scope, report in (("image", self.image), ("go", self.go), ("frontend", self.frontend)):
+            report["Results"][0]["Vulnerabilities"] = [finding.copy()]
+            entries.append({"scope": scope, "dependencies_sha256": security.dependency_checksum(scope, report), "advisory": finding["VulnerabilityID"],
+                            "package": finding["PkgName"], "installed_version": "1.0.0", "owner": "Test maintainer",
+                            "reason": "Exposure reviewed", "mitigation_unavailable_reason": "No available mitigation",
+                            "expires_on": "2026-12-09"})
+            if scope in ("image", "go"):
+                # Committing the assessment changes this version, not its dependencies.
+                report["Results"][0]["Packages"].append({"Name": security.APPLICATION_MODULE, "Version": "new-commit"})
+        self.assertEqual(self.scan_candidate(), 1)
+        security.write_json(self.assessments_path, {"schema": 1, "assessments": entries})
+        self.assertEqual(self.scan_candidate(), 0)
+        security.verify(self.candidate, self.reports, date(2026, 12, 8))
+        with self.assertRaisesRegex(ValueError, "expired/missing assessments"):
+            security.verify(self.candidate, self.reports, date(2026, 12, 9))
+        for scope, report in (("image", self.image), ("go", self.go), ("frontend", self.frontend)):
+            assessment = security.assess(scope, report, self.source / "frontend/package.json")
+            record = next(entry for entry in entries if entry["scope"] == scope)
+            for field, value in (("scope", "frontend" if scope != "frontend" else "go"),
+                                 ("dependencies_sha256", "b" * 64),
+                                 ("advisory", "CVE-2026-9999"), ("package", "other-package"),
+                                 ("installed_version", "2.0.0")):
+                with self.subTest(scope=scope, mismatch=field):
+                    changed = {**record, field: value}
+                    key = tuple(changed[name] for name in ("scope", "dependencies_sha256", "advisory", "package", "installed_version"))
+                    result = security.apply_policy(assessment, scope, self.reference, {}, {key: changed}, date(2026, 12, 3))
+                    self.assertEqual(result["blocking"], 1)
+            package = report["Results"][0]["Packages"][0]
+            version = package.get("Version")
+            package["Version"] = "changed-dependency"
+            changed = security.assess(scope, report, self.source / "frontend/package.json")
+            result = security.apply_policy(changed, scope, self.reference, {}, security.load_unfixed_high_assessments(),
+                                           date(2026, 12, 3))
+            self.assertEqual(result["blocking"], 1)
+            if version is None:
+                package.pop("Version")
+            else:
+                package["Version"] = version
+        # An assessment for the same advisory/package cannot waive a new fix or severity.
+        for severity, fix in (("CRITICAL", ""), ("HIGH", "2.0.0")):
+            finding.update({"Severity": severity, "FixedVersion": fix})
+            self.go["Results"][0]["Vulnerabilities"] = [finding.copy()]
+            with self.subTest(severity=severity, fix=fix):
+                self.assertEqual(self.scan_candidate(), 1)
+        self.go["Results"][0]["Vulnerabilities"] = [{**finding, "Severity": "HIGH", "FixedVersion": ""}]
+        self.assertEqual(self.scan_candidate(), 0)
+        security.write_json(self.assessments_path, {"schema": 1, "assessments": []})
+        with self.assertRaisesRegex(ValueError, "policy changed; rescan"):
+            security.verify(self.candidate, self.reports, date(2026, 12, 3))
+
+    def test_invalid_unfixed_high_assessments_are_rejected(self):
+        entry = {"scope": "go", "dependencies_sha256": security.dependency_checksum("go", self.go), "advisory": "CVE-2026-1234",
+                 "package": "test-go", "installed_version": "1.0.0", "owner": "Test maintainer",
+                 "reason": "Exposure reviewed", "mitigation": "Test network restrictions", "expires_on": "2026-12-09"}
+        for changes in ({"owner": ""}, {"reason": ""}, {"mitigation": ""}, {"expires_on": "invalid"},
+                        {"dependencies_sha256": "test-image:latest"}, {"advisory": "*"}, {"package": ""}, {"installed_version": ""}):
+            with self.subTest(changes=changes):
+                security.write_json(self.assessments_path, {"schema": 1, "assessments": [{**entry, **changes}]})
+                with self.assertRaises(ValueError):
+                    security.load_unfixed_high_assessments()
+        security.write_json(self.assessments_path, {"schema": 1, "assessments": [entry, entry]})
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            security.load_unfixed_high_assessments()
 
     def test_exception_requires_the_exact_image_reference(self):
-        self.image["Results"][1]["Vulnerabilities"] = [{"VulnerabilityID": "TEST-1", "Severity": "CRITICAL"}]
+        self.image["Results"][1]["Vulnerabilities"] = [{"VulnerabilityID": "CVE-2026-1234", "Severity": "CRITICAL"}]
         self.assertEqual(self.scan_candidate(), 1)
         for reference in (security.REPOSITORY + "@sha256:" + "b" * 64,
                           "registry.example.com/test-other@" + self.reference.split("@")[1]):
@@ -208,7 +296,7 @@ class SecurityGateTests(unittest.TestCase):
         self.accept_image()
         for scope, report in (("go", self.go), ("frontend", self.frontend)):
             with self.subTest(scope=scope):
-                report["Results"][0]["Vulnerabilities"] = [{"VulnerabilityID": "TEST-1", "Severity": "CRITICAL"}]
+                report["Results"][0]["Vulnerabilities"] = [{"VulnerabilityID": "CVE-2026-1234", "Severity": "CRITICAL"}]
                 self.assertEqual(self.scan_candidate(), 1)
                 summary = json.loads((self.reports / "scan-summary.json").read_text())
                 self.assertEqual(summary["scopes"][scope]["blocking"], 1)
@@ -221,7 +309,7 @@ class SecurityGateTests(unittest.TestCase):
 
     def test_publication_rechecks_acceptance_dates(self):
         self.accept_image()
-        self.image["Results"][1]["Vulnerabilities"] = [{"VulnerabilityID": "TEST-1", "Severity": "CRITICAL"}]
+        self.image["Results"][1]["Vulnerabilities"] = [{"VulnerabilityID": "CVE-2026-1234", "Severity": "CRITICAL"}]
         self.assertEqual(self.scan_candidate(), 0)
         security.verify(self.candidate, self.reports, date(2026, 12, 2))
         security.verify(self.candidate, self.reports, date(2026, 12, 8))
@@ -231,7 +319,7 @@ class SecurityGateTests(unittest.TestCase):
 
     def test_expired_and_future_acceptances_do_not_pass_scanning(self):
         policy = self.accept_image()
-        self.image["Results"][1]["Vulnerabilities"] = [{"VulnerabilityID": "TEST-1", "Severity": "CRITICAL"}]
+        self.image["Results"][1]["Vulnerabilities"] = [{"VulnerabilityID": "CVE-2026-1234", "Severity": "CRITICAL"}]
         for start, end, expired in (("2026-12-01", "2026-12-03", True), ("2026-12-04", "2026-12-09", False)):
             with self.subTest(start=start, end=end):
                 security.write_json(self.policy_path, {**policy, "accepted_on": start, "expires_on": end})
@@ -242,7 +330,7 @@ class SecurityGateTests(unittest.TestCase):
 
     def test_tag_based_scans_cannot_use_digest_exceptions(self):
         self.accept_image()
-        self.image["Results"][1]["Vulnerabilities"] = [{"VulnerabilityID": "TEST-1", "Severity": "CRITICAL"}]
+        self.image["Results"][1]["Vulnerabilities"] = [{"VulnerabilityID": "CVE-2026-1234", "Severity": "CRITICAL"}]
         assessment = security.assess("image", self.image, self.source / "frontend/package.json")
         current = security.apply_vulnerability_exceptions(
             assessment, None, security.load_vulnerability_exceptions(), date(2026, 12, 3))
@@ -264,7 +352,7 @@ class SecurityGateTests(unittest.TestCase):
         security.write_json(self.policy_path, {**policy, "reason": ""})
         self.assertEqual(self.scan_candidate(), 1)
         summary = json.loads((self.reports / "scan-summary.json").read_text())
-        self.assertTrue(any("vulnerability exception policy" in error for error in summary["errors"]))
+        self.assertTrue(any("vulnerability exceptions policy" in error for error in summary["errors"]))
         for scope in security.SCOPES:
             self.assertTrue((self.reports / f"{scope}.json").is_file())
             self.assertTrue((self.reports / f"{scope}.cdx.json").is_file())
@@ -307,13 +395,13 @@ class SecurityGateTests(unittest.TestCase):
         ):
             with self.subTest(severity=severity, fix=fix):
                 self.go["Results"][0]["Vulnerabilities"] = [
-                    {"Severity": severity, "VulnerabilityID": "TEST-1", "FixedVersion": fix}
+                    {"Severity": severity, "VulnerabilityID": "CVE-2026-1234", "FixedVersion": fix}
                 ]
                 assessment = security.assess("go", self.go, self.source / "frontend/package.json")
                 self.assertEqual(assessment["blocking"], blocking)
-                self.assertEqual(assessment["ids"], ["TEST-1"] if blocking else [])
+                self.assertEqual(assessment["ids"], ["CVE-2026-1234"] if blocking else [])
                 self.assertEqual(assessment["unfixed_high"], unfixed_high)
-                self.assertEqual(assessment["unfixed_high_ids"], ["TEST-1"] if unfixed_high else [])
+                self.assertEqual(assessment["unfixed_high_ids"], ["CVE-2026-1234"] if unfixed_high else [])
 
     def test_oci_archive_cannot_write_outside_its_directory(self):
         archive_path = self.root / "test-unsafe.tar"
@@ -420,7 +508,7 @@ class SecurityGateTests(unittest.TestCase):
             security.verify(self.candidate, self.reports)
 
     def test_saved_sbom_and_policy_cannot_be_removed_or_changed(self):
-        for name in ("image.cdx.json", self.policy_path.name):
+        for name in ("image.cdx.json", self.policy_path.name, self.assessments_path.name):
             with self.subTest(record=name):
                 path = self.reports / name
                 original = path.read_bytes()

@@ -58,11 +58,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Recheck default-branch protection
+      - name: Recheck default-branch protection and release ancestry
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          python3 scripts/release_checks.py --repository "$GITHUB_REPOSITORY" --check-protection
+          python3 scripts/release_checks.py --repository "$GITHUB_REPOSITORY" \
+            --check-protection --commit "$(git rev-parse HEAD)"
 
   candidate:
     needs: verify_release_commit
@@ -160,54 +161,22 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Publish the checked image without rebuilding
+      - name: Publish the saved candidate and reports
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ github.ref_name }}
+          CANDIDATE_ID: ${{ needs.candidate.outputs.artifact-id }}
+          REPORTS_ID: ${{ needs.security.outputs.artifact-id }}
+          PROMOTE_LATEST: ${{ steps.aliases.outputs.promote_latest }}
           DOCKER_CONFIG: ${{ runner.temp }}/release-registry-auth
         shell: bash
         run: |
           set -euo pipefail
-          manifest=dist/candidate/security-manifest.json
-          test "$(jq -r .version "$manifest")" = "$RELEASE_VERSION"
-          test "$(jq -r .commit "$manifest")" = "$(git rev-parse HEAD)"
-          image="$(jq -r .image "$manifest")"
-          expected_digest="$(jq -r .image_digest "$manifest")"
-          for tag in "$RELEASE_VERSION-amd64" "$RELEASE_VERSION"; do
-            skopeo copy --all --preserve-digests \
-              --authfile "$DOCKER_CONFIG/config.json" \
-              --digestfile build/published-digest.txt \
-              oci-archive:dist/candidate/image.tar "docker://$image:$tag"
-            test "$(cat build/published-digest.txt)" = "$expected_digest"
-          done
-
-      - name: Pack release security records
-        run: tar -czf dist/security-reports.tar.gz -C build/security .
-
-      - name: Publish GitHub release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PROMOTE_LATEST: ${{ steps.aliases.outputs.promote_latest }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          options=(--verify-tag --title "${GITHUB_REF_NAME}" --generate-notes
-            --notes-file dist/release-notes.md)
-          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
-            options+=(--prerelease --latest=false)
-          elif [[ "$PROMOTE_LATEST" == true ]]; then
-            options+=(--latest)
-          else
-            options+=(--latest=false)
-          fi
-          gh release create \
-            "${GITHUB_REF_NAME}" \
-            dist/candidate/linux-amd64-package-r.tar.gz \
-            dist/candidate/security-manifest.json \
-            build/security/image.cdx.json \
-            build/security/go.cdx.json \
-            build/security/frontend.cdx.json \
-            dist/security-reports.tar.gz \
-            "${options[@]}"
+          uv run --locked --only-group tools python scripts/release_publish.py \
+            --repository "$GITHUB_REPOSITORY" --tag "$RELEASE_VERSION" \
+            --commit "$(git rev-parse HEAD)" --candidate-id "$CANDIDATE_ID" \
+            --reports-id "$REPORTS_ID" --authfile "$DOCKER_CONFIG/config.json" \
+            --promote-latest "$PROMOTE_LATEST"
 
       - name: Publish latest image alias
         if: steps.aliases.outputs.promote_latest == 'true'

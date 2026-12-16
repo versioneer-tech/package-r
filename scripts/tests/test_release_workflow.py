@@ -117,6 +117,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
                 responses = {
                     "repos/test/project": {"default_branch": "release/main"},
                     "repos/test/project/branches/release%2Fmain": {"protected": True},
+                    f"repos/test/project/compare/{COMMIT}...release%2Fmain": {"merge_base_commit": {"sha": COMMIT}},
                     f"repos/test/project/actions/workflows/tag.yaml/runs?head_sha={COMMIT}&per_page=100&page=1": {"workflow_runs": []},
                     f"repos/test/project/actions/workflows/pr.yaml/runs?head_sha={COMMIT}&per_page=100&page=1": {"workflow_runs": [run]},
                     "repos/test/project/actions/runs/1/attempts/1/jobs?per_page=100&page=1": {"jobs": jobs},
@@ -128,6 +129,41 @@ class ReleaseWorkflowTests(unittest.TestCase):
                     else:
                         self.assertEqual(release_checks.select("test/project", COMMIT, 2, 0,
                                                               lambda message: None), expected)
+
+    def test_incomplete_release_attempts_block_fallback_but_skipped_cycles_do_not(self):
+        run = {"id": 2, "run_attempt": 2, "head_sha": COMMIT, "event": "push",
+               "status": "in_progress", "html_url": "https://example.com/release"}
+        full = {"full_tests / " + name: "success" for name in release_checks.FULL}
+        for jobs, expected in (
+            (full, False),
+            ({**full, "full_tests / tests": "skipped"}, ValueError),
+            ({"full_tests / changes": "success"}, ValueError),
+            ({"full_tests": "cancelled"}, ValueError),
+            ({"full_tests": None}, ValueError),
+            ({"full_tests": "skipped"}, True),
+        ):
+            def pages(path, key):
+                return iter([run] if "tag.yaml" in path else [])
+
+            with self.subTest(jobs=jobs), patch.object(release_checks, "require_protected_branch", return_value="main"), \
+                    patch.object(release_checks, "pages", side_effect=pages), \
+                    patch.object(release_checks, "jobs_for", return_value=jobs):
+                if expected is ValueError:
+                    with self.assertRaisesRegex(ValueError, "full Tests failed or incomplete"):
+                        release_checks.select("test/project", COMMIT, 2, 0, lambda message: None)
+                else:
+                    self.assertEqual(release_checks.select("test/project", COMMIT, 2, 0, lambda message: None), expected)
+
+    def test_release_commit_must_be_an_ancestor_of_the_protected_branch(self):
+        for merge_base in (COMMIT, "b" * 40):
+            with self.subTest(merge_base=merge_base), patch.object(release_checks, "api", side_effect=[
+                {"default_branch": "main"}, {"protected": True}, {"merge_base_commit": {"sha": merge_base}},
+            ]):
+                if merge_base == COMMIT:
+                    self.assertEqual(release_checks.require_protected_branch("test/project", COMMIT), "main")
+                else:
+                    with self.assertRaisesRegex(ValueError, "must belong"):
+                        release_checks.require_protected_branch("test/project", COMMIT)
 
     def test_unprotected_or_unavailable_branch_status_blocks_release(self):
         for status in (False, None, "true"):

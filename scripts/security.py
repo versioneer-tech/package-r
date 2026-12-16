@@ -15,10 +15,13 @@ from pathlib import Path
 import yaml
 
 REPOSITORY = "ghcr.io/versioneer-tech/package-r"
+APPLICATION_MODULE = "github.com/versioneer-tech/package-r"
 VULNERABILITY_EXCEPTIONS = Path(__file__).resolve().parent / "vulnerability-exceptions.json"
+UNFIXED_HIGH_ASSESSMENTS = Path(__file__).resolve().parent / "unfixed-high-assessments.json"
 RELEASE = re.compile(r"vnext\.(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 IMMUTABLE_IMAGE = re.compile(r"[^@\s]+@sha256:[0-9a-f]{64}")
+ADVISORY = re.compile(r"(?:CVE-[0-9]{4}-[0-9]{4,}|GHSA(?:-[a-z0-9]{4}){3})")
 SCOPES = ("image", "go", "frontend")
 DUCKDB_MODULES = {
     "driver": "github.com/duckdb/duckdb-go/v2",
@@ -38,15 +41,13 @@ def write_json(path: Path, value: object) -> None:
 
 def load_vulnerability_exceptions(path: Path | None = None) -> dict:
     policy = json.loads((path or VULNERABILITY_EXCEPTIONS).read_text())
-    if not isinstance(policy, dict) or policy.get("schema") != 3 or not isinstance(policy.get("exceptions"), list):
+    if not isinstance(policy, dict) or policy.get("schema") != 4 or not isinstance(policy.get("exceptions"), list):
         raise ValueError("Invalid vulnerability exception policy")
-    fields = ("owner", "reason", "mitigation", "tracking", "accepted_on", "expires_on")
-    if any(not isinstance(policy.get(key), str) for key in fields):
-        raise ValueError("Incomplete vulnerability exception assessment")
     # An empty list grants no acceptance and needs no review dates.
     if not policy["exceptions"]:
         return {}
-    if any(not policy[key].strip() for key in fields):
+    fields = ("owner", "reason", "mitigation", "tracking", "accepted_on", "expires_on")
+    if any(not isinstance(policy.get(key), str) or not policy[key].strip() for key in fields):
         raise ValueError("Incomplete vulnerability exception assessment")
     start, end = date.fromisoformat(policy["accepted_on"]), date.fromisoformat(policy["expires_on"])
     if start >= end:
@@ -58,7 +59,12 @@ def load_vulnerability_exceptions(path: Path | None = None) -> dict:
             raise ValueError("Vulnerability exceptions require an immutable image")
         if reference in exceptions:
             raise ValueError("Duplicate vulnerability exception")
-        exceptions[reference] = {"image": reference, **{key: policy[key] for key in fields}}
+        cves = entry.get("cves")
+        if (not isinstance(cves, list) or not cves or
+                any(not isinstance(cve, str) or not ADVISORY.fullmatch(cve) for cve in cves) or
+                len(cves) != len(set(cves))):
+            raise ValueError("Image exceptions require nonempty, unique CVE or GHSA identifiers")
+        exceptions[reference] = {"image": reference, "cves": cves, **{key: policy[key] for key in fields}}
     return exceptions
 
 
@@ -69,15 +75,79 @@ def apply_vulnerability_exceptions(assessment: dict, reference: str | None, exce
     active = bool(entry and date.fromisoformat(entry["accepted_on"]) <= today < date.fromisoformat(entry["expires_on"]))
     result = {**assessment, "blocking_findings": [], "accepted": [], "expired_exceptions": []}
     for finding in assessment["blocking_findings"]:
-        if active:
+        matches = entry and finding["VulnerabilityID"] in entry["cves"]
+        if active and matches:
             result["accepted"].append({**finding, "exception": entry})
         else:
             result["blocking_findings"].append(finding)
-            if entry and today >= date.fromisoformat(entry["expires_on"]):
+            if matches and today >= date.fromisoformat(entry["expires_on"]):
                 result["expired_exceptions"].append({**finding, "exception": entry})
     result["blocking"] = len(result["blocking_findings"])
     result["ids"] = sorted({finding["VulnerabilityID"] for finding in result["blocking_findings"]})
     return result
+
+
+def load_unfixed_high_assessments(path: Path | None = None) -> dict:
+    policy = json.loads((path or UNFIXED_HIGH_ASSESSMENTS).read_text())
+    if not isinstance(policy, dict) or policy.get("schema") != 1 or not isinstance(policy.get("assessments"), list):
+        raise ValueError("Invalid unfixed HIGH assessment policy")
+    records = {}
+    for entry in policy["assessments"]:
+        fields = ("scope", "dependencies_sha256", "advisory", "package", "installed_version", "owner", "reason", "expires_on")
+        if not isinstance(entry, dict) or any(
+            not isinstance(entry.get(key), str) or not entry[key].strip() for key in fields
+        ):
+            raise ValueError("Incomplete unfixed HIGH assessment")
+        if entry["scope"] not in SCOPES or not ADVISORY.fullmatch(entry["advisory"]):
+            raise ValueError("Invalid unfixed HIGH scope or advisory")
+        if not re.fullmatch(r"[0-9a-f]{64}", entry["dependencies_sha256"]):
+            raise ValueError("Unfixed HIGH assessments require an exact dependency inventory checksum")
+        if not any(isinstance(entry.get(key), str) and entry[key].strip()
+                   for key in ("mitigation", "mitigation_unavailable_reason")):
+            raise ValueError("Unfixed HIGH assessments require mitigation or a justified explanation")
+        date.fromisoformat(entry["expires_on"])
+        key = tuple(entry[field] for field in ("scope", "dependencies_sha256", "advisory", "package", "installed_version"))
+        if key in records:
+            raise ValueError("Duplicate unfixed HIGH assessment")
+        records[key] = entry
+    return records
+
+
+def apply_policy(assessment: dict, scope: str, image_reference: str | None, exceptions: dict, records: dict,
+                 today: date | None = None) -> dict:
+    today = today or datetime.now(UTC).date()
+    result = apply_vulnerability_exceptions(assessment, image_reference if scope == "image" else None,
+                                          exceptions, today)
+    result.update({"assessed_unfixed_high": [], "unassessed_high": []})
+    # These records can accept only HIGH findings for which no fix is reported.
+    for finding in assessment["unfixed_high_findings"]:
+        key = (scope, assessment["dependencies_sha256"], finding["VulnerabilityID"], finding.get("PkgName"),
+               finding.get("InstalledVersion"))
+        entry = records.get(key)
+        if entry and today < date.fromisoformat(entry["expires_on"]):
+            result["assessed_unfixed_high"].append({**finding, "assessment": entry})
+        else:
+            result["unassessed_high"].append(finding)
+            result["blocking_findings"].append(finding)
+    result["blocking"] = len(result["blocking_findings"])
+    result["ids"] = sorted({finding["VulnerabilityID"] for finding in result["blocking_findings"]})
+    return result
+
+
+def dependency_checksum(scope: str, report: dict) -> str:
+    # Exclude scan paths and timestamps so rescans of the same inventory match.
+    inventory = sorted(json.dumps({
+        "type": result.get("Type"), "class": result.get("Class"),
+        "purl": (package.get("Identifier") or {}).get("PURL"),
+        **{key: package.get(key) for key in ("Name", "Version", "Epoch", "Release", "Arch",
+                                           "SrcName", "SrcVersion", "SrcEpoch", "SrcRelease")},
+    }, sort_keys=True) for result in report.get("Results") or [] for package in result.get("Packages") or []
+        # The application's own module version embeds the commit being reviewed.
+        if not (result.get("Type") in {"gobinary", "gomod"} and package.get("Name") == APPLICATION_MODULE))
+    os_info = report.get("Metadata", {}).get("OS") or {}
+    identity = {"scope": scope, "packages": inventory,
+                "os": {key: os_info.get(key) for key in ("Family", "Name")}}
+    return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
 
 
 def inputs(source: Path, destination: Path) -> None:
@@ -259,10 +329,12 @@ def assess(scope: str, report: dict, frontend: Path) -> dict:
                     not (finding.get("FixedVersion") or "").strip()]
     assessment = {
         "packages": len(packages),
+        "dependencies_sha256": dependency_checksum(scope, report),
         "blocking": len(blocking),
         "blocking_findings": blocking,
         "ids": sorted({finding["VulnerabilityID"] for finding in blocking}),
         "unfixed_high": len(unfixed_high),
+        "unfixed_high_findings": unfixed_high,
         "unfixed_high_ids": sorted({finding["VulnerabilityID"] for finding in unfixed_high}),
     }
     if scope in ("image", "go"):
@@ -275,7 +347,7 @@ def write_scan_summary(reports: Path, summary: dict) -> None:
              "| Scope | Packages | Blocking | Accepted | Unfixed HIGH |", "| --- | ---: | ---: | ---: | ---: |"]
     for scope, assessment in summary["scopes"].items():
         lines.append(f"| {scope} | {assessment['packages']} | {assessment['blocking']} | "
-                     f"{len(assessment['accepted'])} | {assessment['unfixed_high']} |")
+                     f"{len(assessment['accepted']) + len(assessment['assessed_unfixed_high'])} | {assessment['unfixed_high']} |")
     for category, label in (("accepted", "Accepted findings"), ("expired_exceptions", "Expired exceptions")):
         findings = [finding for assessment in summary["scopes"].values() for finding in assessment[category]]
         if findings:
@@ -285,9 +357,19 @@ def write_scan_summary(reports: Path, summary: dict) -> None:
             lines.append(f"- `{entry['image']}`: {finding['VulnerabilityID']} ({finding['Severity']}), "
                          f"`{finding.get('PkgName', '')}` `{finding.get('InstalledVersion', '')}`, "
                          f"target `{finding['Target']}`; expires {entry['expires_on']} (UTC).")
+    if any(assessment["unfixed_high"] for assessment in summary["scopes"].values()):
+        lines.extend(["", "## Unfixed HIGH", ""])
+    for scope, assessment in summary["scopes"].items():
+        for finding in assessment["assessed_unfixed_high"]:
+            entry = finding["assessment"]
+            lines.append(f"- Unfixed HIGH in `{scope}`: {entry['advisory']}, `{entry['package']}` "
+                         f"`{entry['installed_version']}`; owner {entry['owner']}; expires {entry['expires_on']} (UTC).")
+        for finding in assessment["unassessed_high"]:
+            lines.append(f"- Unassessed or expired HIGH in `{scope}`: {finding['VulnerabilityID']}, "
+                         f"`{finding.get('PkgName', '')}` `{finding.get('InstalledVersion', '')}`.")
     if summary["errors"]:
         lines.extend(["", "## Errors", "", *["- " + error for error in summary["errors"]]])
-    lines.extend(["", "Counts are package occurrences. Full reports and the policy are retained with scan-summary.json."])
+    lines.extend(["", "Counts are package occurrences. Full reports and policies are retained with scan-summary.json."])
     (reports / "summary.md").write_text("\n".join(lines) + "\n")
 
 
@@ -298,12 +380,20 @@ def scan(image: list[str], directory: Path, reports: Path, trivy: str, go_direct
     summary = {"passed": False, "candidate_manifest_sha256": binding, "scopes": {}, "errors": [],
                "image": image_reference, "scanned_at": datetime.now(UTC).isoformat()}
     exceptions = {}
-    policy_path = reports / VULNERABILITY_EXCEPTIONS.name
-    policy_path.unlink(missing_ok=True)
+    records = {}
+    for policy in (VULNERABILITY_EXCEPTIONS, UNFIXED_HIGH_ASSESSMENTS):
+        policy_path = reports / policy.name
+        policy_path.unlink(missing_ok=True)
+        try:
+            shutil.copyfile(policy, policy_path)
+            summary[policy.stem.replace("-", "_") + "_sha256"] = sha256(policy_path)
+            if policy == VULNERABILITY_EXCEPTIONS:
+                exceptions = load_vulnerability_exceptions(policy_path)
+            else:
+                records = load_unfixed_high_assessments(policy_path)
+        except (ValueError, OSError) as error:
+            summary["errors"].append(policy.stem.replace("-", " ") + " policy: " + str(error))
     try:
-        shutil.copyfile(VULNERABILITY_EXCEPTIONS, policy_path)
-        summary["vulnerability_exceptions_sha256"] = sha256(policy_path)
-        exceptions = load_vulnerability_exceptions(policy_path)
         if image_reference is not None and not IMMUTABLE_IMAGE.fullmatch(image_reference):
             raise ValueError("Image scan exceptions require an immutable image")
     except (ValueError, OSError) as error:
@@ -329,8 +419,7 @@ def scan(image: list[str], directory: Path, reports: Path, trivy: str, go_direct
             sbom = json.loads(sbom_path.read_text())
             assessment = assess(scope, report, directory / "frontend/package.json")
             check_sbom(scope, sbom, assessment)
-            assessment = apply_vulnerability_exceptions(
-                assessment, image_reference if scope == "image" else None, exceptions)
+            assessment = apply_policy(assessment, scope, image_reference, exceptions, records)
             summary["scopes"][scope] = assessment
             print(scope + ": " + json.dumps(summary["scopes"][scope]), flush=True)
         except (subprocess.CalledProcessError, ValueError, KeyError, TypeError, OSError) as error:
@@ -347,7 +436,7 @@ def scan(image: list[str], directory: Path, reports: Path, trivy: str, go_direct
         scope in summary["scopes"] and summary["scopes"][scope]["blocking"] == 0 for scope in SCOPES
     )
     report_names = {f"{scope}{suffix}" for scope in SCOPES for suffix in (".json", ".cdx.json")}
-    report_names.add(VULNERABILITY_EXCEPTIONS.name)
+    report_names.update((VULNERABILITY_EXCEPTIONS.name, UNFIXED_HIGH_ASSESSMENTS.name))
     summary["reports"] = {name: sha256(reports / name) for name in sorted(report_names) if (reports / name).is_file()}
     write_json(reports / "scan-summary.json", summary)
     write_scan_summary(reports, summary)
@@ -356,24 +445,26 @@ def scan(image: list[str], directory: Path, reports: Path, trivy: str, go_direct
     return 0 if summary["passed"] else 1
 
 
-def verify(candidate: Path, reports: Path, today: date | None = None) -> None:
+def verify(candidate: Path, reports: Path, today: date | None = None) -> dict:
     manifest = candidate_manifest(candidate)
     summary = json.loads((reports / "scan-summary.json").read_text())
     if summary.get("passed") is not True or summary.get("errors") or summary.get("candidate_manifest_sha256") != sha256(candidate / "security-manifest.json"):
         raise ValueError("The candidate has no matching successful scan")
     expected = {f"{scope}{suffix}" for scope in SCOPES for suffix in (".json", ".cdx.json")}
-    expected.add(VULNERABILITY_EXCEPTIONS.name)
+    expected.update((VULNERABILITY_EXCEPTIONS.name, UNFIXED_HIGH_ASSESSMENTS.name))
     if set(summary["reports"]) != expected:
         raise ValueError("The scan does not contain all reports and SBOMs")
     for name, digest in summary["reports"].items():
         if sha256(reports / name) != digest:
             raise ValueError("Security report changed: " + name)
     # Publication can occur after scanning. Check the current policy and date again.
-    policy_hash = sha256(VULNERABILITY_EXCEPTIONS)
-    if (summary.get("vulnerability_exceptions_sha256") != policy_hash or
-            summary["reports"][VULNERABILITY_EXCEPTIONS.name] != policy_hash):
-        raise ValueError("Vulnerability exception policy changed; rescan the candidate")
+    for policy in (VULNERABILITY_EXCEPTIONS, UNFIXED_HIGH_ASSESSMENTS):
+        policy_hash = sha256(policy)
+        if (summary.get(policy.stem.replace("-", "_") + "_sha256") != policy_hash or
+                summary["reports"][policy.name] != policy_hash):
+            raise ValueError(policy.stem.replace("-", " ") + " policy changed; rescan the candidate")
     exceptions = load_vulnerability_exceptions()
+    records = load_unfixed_high_assessments()
     reference = manifest["image"] + "@" + manifest["image_digest"]
     if summary.get("image") != reference:
         raise ValueError("The scan image does not match the candidate")
@@ -382,9 +473,10 @@ def verify(candidate: Path, reports: Path, today: date | None = None) -> None:
         report = json.loads((reports / f"{scope}.json").read_text())
         result = assess(scope, report, candidate / "inputs/frontend/package.json")
         check_sbom(scope, sbom, result)
-        result = apply_vulnerability_exceptions(result, reference if scope == "image" else None, exceptions, today)
+        result = apply_policy(result, scope, reference, exceptions, records, today)
         if result["blocking"]:
-            raise ValueError("The security reports contain blocking findings or expired vulnerability exceptions: " + scope)
+            raise ValueError("The security reports contain blocking findings or expired/missing assessments or exceptions: " + scope)
+    return manifest
 
 
 def release_ref(tag: str, manifest_path: Path) -> None:
@@ -424,6 +516,8 @@ def select_releases(releases: list[dict], tags: str = "") -> dict:
                       (not selected or version(tag)[:3] > version(selected[0])[:3])]
         if candidates:
             selected.append(max(candidates, key=version))
+    if not selected:
+        raise ValueError("No published artifacts selected; a stable release or release candidate is required")
     return {"include": [
         {"tag": tag, "manifest": any(asset["name"] == "security-manifest.json"
                                      for asset in published[tag]["assets"])}
