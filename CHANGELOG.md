@@ -2,7 +2,11 @@
 
 This changelog covers packageR vNext releases.
 
-## vnext.1.4.0 - not released yet
+## vnext.1.4.1 - 2026-12-16
+
+- dependency and security upgrades
+
+## vnext.1.4.0 - 2026-12-14
 
 - enforce write permissions before replacing resumable uploads
 
