@@ -82,36 +82,28 @@ errors fail independently of the Trivy severity policy. Full Tests runs check
 the current commit; scheduled source checks use the default branch and do not
 replace scans of published artifacts.
 
-### Blocking policy and reports
+### Scan policy
 
 CRITICAL and HIGH findings block release until fixed or covered by a current
 risk acceptance. All findings stay in the reports.
 
-Unsupported image OS, scanner failures, and missing required inventories,
-reports, or SBOMs also block release.
+Secret findings, unsupported image OS, failed checks, and missing required
+inventories, reports, or SBOMs also block release.
 
-Required inventories include image OS packages, the versioned Go standard
-library, and frontend production dependencies. All three reports and CycloneDX
-JSON SBOMs must be present. Ignore lists do not suppress findings.
+Keep temporary risk acceptances in
+[vulnerability-exceptions.json](scripts/vulnerability-exceptions.json).
+Record the acceptance date and reviewer email. Give a reason when deferring
+an available fix. Acceptance is limited to the reviewed severity and exact
+image or dependency inventory. Review entries periodically against the current
+candidate and supported releases. Remove entries when none of those scans
+needs them.
 
-#### DuckDB native library
+### DuckDB native library
 
 The image and binary inventories must identify DuckDB's driver, bindings,
 and Linux AMD64 native module for the same DuckDB release. Bindings and native
 module versions must match; both Go SBOMs and the summary record the native
 module. These checks do not scan DuckDB's C++ code or extensions separately.
-
-### Temporary vulnerability exceptions
-
-Each acceptance names the finding, its owner, the reason, and an expiry date.
-Explain the mitigation, or why none is available. Limit acceptance to the
-reviewed image or dependencies.
-
-CI checks the current records and expiry before publication. Acceptance ends
-at the start of the expiry date in UTC. Review it before renewal.
-
-Current records are in the [image policy](scripts/vulnerability-exceptions.json)
-and [dependency policy](scripts/unfixed-high-assessments.json).
 
 ### Release gate
 
@@ -162,7 +154,7 @@ For older published versions, set the manual `release-tags` input to
 comma-separated tags. Empty input uses the default selection; unknown tags fail.
 Scans use the release manifest's source commit, hashes, and immutable image
 digest. Without a manifest, they use the image tag, published binary, and tagged
-dependency inputs; tag-based scans cannot use image exceptions.
+dependency inputs. Exceptions scoped to an image require its digest.
 
 Missing artifacts or blocking results fail the workflow. Scans do not rebuild,
 remove, or replace releases. A finding can require a new release; a default-branch
@@ -171,14 +163,14 @@ fix does not change an existing artifact.
 ### Reports and retention
 
 Trivy reports and CycloneDX JSON SBOMs are in `build/security/`.
-`scan-summary.json` records results, scanner/database versions, unfixed HIGH
-findings, assessments, acceptances and expiry, policy and report checksums. `summary.md`
-provides the job summary. govulncheck writes `build/security/govulncheck.txt`.
+`scan-summary.json` records findings, matching exceptions, scanner and database
+versions, and policy and report checksums.
+`summary.md` provides the job summary. govulncheck writes `build/security/govulncheck.txt`.
 
 | Record | Retention |
 | --- | --- |
 | Candidate image, binary, manifest, and inputs | Actions artifacts, seven days |
-| Trivy reports, policies, and SBOMs; govulncheck report | Actions artifacts, 90 days, including failed checks |
+| Trivy reports, policy, and SBOMs; govulncheck report | Actions artifacts, 90 days, including failed checks |
 | Release binary, manifest, three SBOMs, scan record archive, `publication.json`, and `release-checksums.txt` | GitHub release assets |
 
 ### Limits

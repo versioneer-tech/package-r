@@ -203,8 +203,8 @@ comparisons need the pinned Playwright CI container. From the repository root:
 ```
 
 These targets do not publish. Saved candidates remain in `dist/candidate/`;
-scan records remain in `build/security/`. See the [test guide](tests/README.md)
-for individual suites and separate load tests.
+scan records remain in `build/security/`. See the [scan policy](SECURITY.md#scan-policy)
+for release blockers and the [test guide](tests/README.md) for individual suites.
 
 Use `python3 scripts/ci-checks.py --base main`, or the known PR base, to select
 checks. It includes committed, staged, unstaged, and untracked changes. For
@@ -286,12 +286,12 @@ so publication retrieves the same candidate/report artifact IDs. Do not use
 **Re-run all jobs** after a draft or versioned image exists: a new build or scan
 is a different pair and cannot replace the saved release content.
 
-The release job verifies the current [risk acceptances](SECURITY.md#temporary-vulnerability-exceptions), compares existing asset
-bytes, and resumes missing draft uploads. It also checks both versioned image
-tags before copying. A published release must already have every checked asset.
+The release job reapplies the [scan policy](SECURITY.md#scan-policy), compares
+existing asset bytes, and resumes missing draft uploads. It checks both versioned
+image tags before copying. A published release must already have every checked asset.
 The job can then retry the `latest` image alias and documentation steps.
 
 Use the release's `publication.json` to identify the saved pair and
 `release-checksums.txt` to verify its assets. Candidates expire after seven days.
-If the pair is unavailable or its acceptance expired, stop recovery and prepare
-a new version with current checks. Keep existing assets and tags intact.
+If the pair is unavailable or fails the current scan policy, stop recovery and
+prepare a new version with current checks. Keep existing assets and tags intact.
