@@ -21,7 +21,7 @@ expires, without another packageR or gateway login check.
 
 Keep private files outside every anonymous shared tree. Omitting an asset
 from a catalog does not restrict file access. See the
-[public and composite example](docs/examples/stac/index.md#example-platform-with-keycloak).
+[public and enhanced example](docs/examples/stac/index.md#example-platform-with-keycloak).
 
 ## Release checks
 

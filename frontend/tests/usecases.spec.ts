@@ -482,7 +482,9 @@ test.describe("packageR use-case UI", () => {
     await expect(page).toHaveURL(
       new RegExp(`/share/${publicShare}/${itemId}/$`)
     );
-    await expect(page.getByLabel("rgb.tif")).toBeVisible();
+    await expect(
+      page.getByLabel("overview.tif", { exact: true })
+    ).toBeVisible();
   });
 
   test("inspects a public file and creates a presigned URL", async ({

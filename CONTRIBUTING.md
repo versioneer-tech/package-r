@@ -96,8 +96,8 @@ Download the [test data](tests/README.md#test-data) first. In Terminal →
 Run Task, run setup local development once. This task installs frontend
 dependencies, builds the frontend and backend, and prepares the local database,
 account, and Vienna demo share. It uses local S3 with synthetic credentials.
-This demo includes all fixture assets, including `rgb.tif`. The
-[public and composite examples](docs/examples/stac/index.md) use separate
+This demo includes the cropped source assets and upstream overviews. The
+[public and enhanced examples](docs/examples/stac/index.md) use separate
 exports with different access rules.
 
 Then press F5 and select PackageR. Each launch starts local S3 and

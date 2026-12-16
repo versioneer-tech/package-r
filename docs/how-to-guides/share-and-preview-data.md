@@ -209,7 +209,7 @@ clipped to Vienna. Its catalog follows the
 [STAC GeoParquet specification](https://github.com/radiantearth/stac-geoparquet-spec/blob/main/stac-geoparquet-spec.md).
 
 The screenshots and command below use the full `vienna-s2l2a-26` demo,
-including `rgb.tif`. The [public and composite exports](#describe-http-and-s3-access)
+including the upstream overviews. The [public and enhanced exports](#describe-http-and-s3-access)
 use separate directories and catalogs to give RGB files different access rules.
 
 In a source checkout, [prepare the fixture](https://github.com/versioneer-tech/package-r/blob/main/tests/README.md#test-data),
@@ -274,7 +274,7 @@ See the [metadata reference](../reference-guides/http-api.md#stac-metadata)
 for supported fields and proposed authentication fields.
 
 The [platform recipe](../examples/stac/index.md#example-platform-with-keycloak)
-uses separate `public` and `composite` exports. The anonymous export contains
+uses separate `public` and `enhanced` exports. The anonymous export contains
 Vienna scenes without `rgb.tif`; the protected export contains only those RGB
 files. Keep protected files outside every anonymous shared tree. Removing an
 asset from a catalog does not prevent access to the file through a share.

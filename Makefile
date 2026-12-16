@@ -51,6 +51,7 @@ setup-tests: ## Install frontend test dependencies and download missing test dat
 	fi
 	$Q uv run --locked --only-group test python scripts/fixture_metadata.py \
 		tests/data/vienna-s2l2a-26/vienna-s2l2a-26.parquet
+	$Q uv run --locked --only-group test python scripts/sentinel_enhance.py
 
 .PHONY: test-check
 test-check: ## Check C/C++ libraries, tools, and Chromium required by make test

@@ -13,6 +13,7 @@ readonly BUCKET=my-bucket
 readonly SHARE_NAME=vienna-s2l2a-26
 readonly SHARE_PASSWORD=my-password
 readonly DATASET=vienna-s2l2a-26
+readonly ENHANCED_DATASET=vienna-s2l2a-26-enhanced
 readonly ITEM_ID=S2B_T33UXP_20260218T100524_L2A
 readonly CATALOG_PATH="${DATASET}/${DATASET}.parquet"
 readonly STAC_S3_ENDPOINT=https://example.lab.platform.acme.com
@@ -172,11 +173,12 @@ require_command "${RCLONE_BIN}"
 "${REPO_ROOT}/scripts/check-rclone.sh" "${RCLONE_BIN}"
 
 if [[ ! -f "${FIXTURE_DIR}/${CATALOG_PATH}" || \
-  ! -f "${FIXTURE_DIR}/${DATASET}/${ITEM_ID}/rgb.tif" || \
+  ! -f "${FIXTURE_DIR}/${DATASET}/${ITEM_ID}/overview.tif" || \
+  ! -f "${FIXTURE_DIR}/${ENHANCED_DATASET}/${ENHANCED_DATASET}.parquet" || \
   ! -f "${FIXTURE_DIR}/${DATASET}/vienna-boundary.geojson" ]]; then
   printf '%s\n' \
     'Sentinel-2 test data is not materialized.' \
-    'Run scripts/download_sentinel2.py before running the integration tests.' \
+    'Run make setup-tests before running the integration tests.' \
     'It downloads Vienna data from February, May, and August 2026 from the' \
     'Earth Search Sentinel-2 Collection 1 Level-2A catalog:' \
     'https://earth-search.aws.element84.com/v1' >&2
@@ -220,25 +222,21 @@ source_root, storage_root = map(Path, sys.argv[1:])
 source_catalog = source_root / (source_root.name + ".parquet")
 catalog = pq.read_table(source_catalog)
 public_root = storage_root / "public"
-composite_root = storage_root / "composite"
+enhanced_root = storage_root / "enhanced"
 shutil.copytree(
     source_root, public_root,
     ignore=shutil.ignore_patterns("rgb.tif", source_catalog.name),
 )
-for row in catalog.select(["assets"]).to_pylist():
-    relative_path = row["assets"]["rgb"]["href"]
-    destination = composite_root / relative_path
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source_root / relative_path, destination)
+items = list(stac_geoparquet.arrow.stac_table_to_items(catalog))
+for item in items:
+    item["assets"].pop("rgb", None)
+    normalize_item(item, public_root)
+export_catalog = stac_geoparquet.arrow.parse_stac_items_to_arrow(items)
+stac_geoparquet.arrow.to_parquet(export_catalog, public_root / "catalog.parquet")
 
-for export_root, include_rgb in ((public_root, False), (composite_root, True)):
-    items = list(stac_geoparquet.arrow.stac_table_to_items(catalog))
-    for item in items:
-        item["assets"] = {key: value for key, value in item["assets"].items()
-                          if (key == "rgb") == include_rgb}
-        normalize_item(item, export_root)
-    export_catalog = stac_geoparquet.arrow.parse_stac_items_to_arrow(items)
-    stac_geoparquet.arrow.to_parquet(export_catalog, export_root / "catalog.parquet")
+enhanced_source = source_root.with_name(source_root.name + "-enhanced")
+shutil.copytree(enhanced_source, enhanced_root)
+(enhanced_root / (enhanced_source.name + ".parquet")).rename(enhanced_root / "catalog.parquet")
 PY
 
 start_rclone
@@ -301,17 +299,17 @@ public_stac_metadata="$(python3 -c '
 import json, sys
 print(json.dumps({"title": "Vienna Sentinel-2 scenes", "s3": {"endpointUrl": sys.argv[1], "bucket": "public", "region": "eu-central-1"}}))
 ' "${STAC_S3_ENDPOINT}")"
-composite_stac_metadata="$(python3 -c '
+enhanced_stac_metadata="$(python3 -c '
 import json, sys
 policy = {"issuerUrl": "https://identity.acme.com/realms/acme", "audience": "example"}
-print(json.dumps({"title": "Vienna RGB composites", "httpAuth": {**policy, "identityRefs": ["platform-identity"]},
+print(json.dumps({"title": "Vienna enhanced RGB", "httpAuth": {**policy, "identityRefs": ["platform-identity"]},
                   "identities": {"platform-identity": {
                       "discoveryUrl": policy["issuerUrl"] + "/.well-known/openid-configuration",
                       "tokenRequest": {"client_id": "eoapi", "scope": "openid s3_exports"}}},
-                  "s3": {"endpointUrl": sys.argv[1], "bucket": "composite", "region": "eu-central-1",
+                  "s3": {"endpointUrl": sys.argv[1], "bucket": "enhanced", "region": "eu-central-1",
                          "auth": policy,
-                         "credentialProvider": {"type": "jwtSessionToken", "signingKeyId": "example.s3.composite",
-                                                "signingValue": "example.s3.composite"},
+                         "credentialProvider": {"type": "jwtSessionToken", "signingKeyId": "example.s3.enhanced",
+                                                "signingValue": "example.s3.enhanced"},
                          "identityRefs": ["platform-identity"]}}))
 ' "${STAC_S3_ENDPOINT}")"
 env -i "${common_env[@]}" "${tmp_dir}/package-r" shares add \
@@ -321,14 +319,14 @@ env -i "${common_env[@]}" "${tmp_dir}/package-r" shares add \
   --stac-metadata="${public_stac_metadata}" \
   >>"${tmp_dir}/init.log" 2>&1
 env -i "${common_env[@]}" "${tmp_dir}/package-r" shares add \
-  admin composite "/${BUCKET}/composite" \
+  admin enhanced "/${BUCKET}/enhanced" \
   --password="${SHARE_PASSWORD}" \
-  --description="Vienna RGB composites" \
+  --description="Vienna enhanced RGB" \
   --catalog-name=catalog.parquet \
-  --stac-metadata="${composite_stac_metadata}" \
+  --stac-metadata="${enhanced_stac_metadata}" \
   >>"${tmp_dir}/init.log" 2>&1
 env -i "${common_env[@]}" "${tmp_dir}/package-r" shares add \
-  admin oidc "/${BUCKET}/composite" \
+  admin oidc "/${BUCKET}/enhanced" \
   --password="${SHARE_PASSWORD}" \
   --catalog-name=catalog.parquet \
   --stac-metadata='{"httpAuth":{"issuerUrl":"https://identity.acme.com/realms/acme","audience":"example","discoveryUrl":"https://identity.acme.com/realms/acme/.well-known/openid-configuration","requiredScopes":["exports:read"],"loginScopes":["openid","profile"],"requiredRoles":["example"]}}' \
@@ -361,7 +359,7 @@ curl_test -fsS -H "${auth_header}" "${package_r_url}/api/shares" |
   python3 -c '
 import json, sys
 shares = {share["hash"]: share for share in json.load(sys.stdin)}
-assert set(shares) == {sys.argv[1], "public", "composite", "oidc"}
+assert set(shares) == {sys.argv[1], "public", "enhanced", "oidc"}
 share = shares[sys.argv[1]]
 assert share["url"] == "/share/" + sys.argv[1] + "/"
 assert share["source"] == "/"
@@ -370,8 +368,8 @@ assert share["catalog"] == "/my-bucket/vienna-s2l2a-26/vienna-s2l2a-26.parquet"
 assert share["passwordProtected"] is True
 assert "passwordHash" not in share and "token" not in share
 assert shares["public"]["passwordProtected"] is False
-assert all(shares[name]["passwordProtected"] for name in ("composite", "oidc"))
-assert shares["composite"]["path"] == "/my-bucket/composite"
+assert all(shares[name]["passwordProtected"] for name in ("enhanced", "oidc"))
+assert shares["enhanced"]["path"] == "/my-bucket/enhanced"
 ' "${SHARE_NAME}"
 share_management_status="$(curl_test -sS -o /dev/null -w '%{http_code}' -X POST \
   -H "${auth_header}" "${package_r_url}/api/shares")"
@@ -587,23 +585,17 @@ assert value["links"][1]["href"] == sys.argv[4] + "/api/public/catalog/" + sys.a
 share_url = sys.argv[4] + "/api/public/share/" + sys.argv[5] + "/"
 mapped_item = "mapped-assets/" + sys.argv[2] + "/"
 assert value["assets"]["overview"]["href"] == share_url + mapped_item + "overview.tif?presign&followRedirect"
-assert value["assets"]["rgb"]["href"] == share_url + mapped_item + "rgb.tif?presign&followRedirect"
 assert value["assets"]["vienna_boundary"]["href"] == share_url + "vienna-boundary.geojson?presign&followRedirect"
 print(value["assets"]["overview"]["href"])
 ' "${tmp_dir}/item.json" "${ITEM_ID}" "${item_url}" "${package_r_url}" "${SHARE_NAME}")"
 fetch_and_compare "${catalog_asset_url}" "${overview}" "${tmp_dir}/catalog-overview.tif" \
   -H "${share_password_header}"
-catalog_rgb_url="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["assets"]["rgb"]["href"])' \
-  "${tmp_dir}/item.json")"
-fetch_and_compare "${catalog_rgb_url}" "${FIXTURE_DIR}/${DATASET}/${ITEM_ID}/rgb.tif" \
-  "${tmp_dir}/catalog-rgb.tif" -H "${share_password_header}"
-
 mapped_item_url="${catalog_url}/mapped-assets/${ITEM_ID}/overview.tif"
 curl_test -fsS -H "${share_password_header}" "${mapped_item_url}" |
   python3 -c 'import json, sys; value = json.load(sys.stdin); assert value["type"] == "Feature" and value["id"] == sys.argv[1]' "${ITEM_ID}"
 
 log "Checking S3 and OIDC metadata on CLI-created shares"
-for export_name in public composite oidc; do
+for export_name in public enhanced oidc; do
   export_headers=()
   validator_headers=()
   if [[ "${export_name}" != "public" ]]; then
@@ -636,8 +628,8 @@ PYTHON
   done
 done
 
-log "Checking that the public share does not expose RGB composites"
-for public_rgb_path in rgb.tif composite/rgb.tif \
+log "Checking that the public share does not expose enhanced RGB images"
+for public_rgb_path in rgb.tif enhanced/rgb.tif \
   S2B_T33UXP_20260218T100524_L2A/rgb.tif \
   S2B_T33UXP_20260519T100022_L2A/rgb.tif \
   S2B_T33UWP_20260814T095452_L2A/rgb.tif; do
@@ -677,9 +669,9 @@ for source in [captured / "oidc-collection.json", *sorted(captured.glob("oidc-it
 PY
 
 log "Checking that STAC presigned URLs use the backend bucket and object path"
-for composite_item in "${tmp_dir}"/composite-item-*.json; do
-  composite_id="$(json_field id <"${composite_item}")"
-  composite_asset_url="$(python3 - "${composite_item}" "${rclone_url}" <<'PY'
+for enhanced_item in "${tmp_dir}"/enhanced-item-*.json; do
+  enhanced_id="$(json_field id <"${enhanced_item}")"
+  enhanced_asset_url="$(python3 - "${enhanced_item}" "${rclone_url}" <<'PY'
 import json
 import sys
 
@@ -690,8 +682,8 @@ print(item["assets"]["rgb"]["href"])
 PY
   )"
   presigned_url="$(curl_test -fsS -H "${share_password_header}" -o /dev/null \
-    --write-out '%{redirect_url}' "${composite_asset_url}")"
-  python3 - "${presigned_url}" "${rclone_url}/${BUCKET}/composite/${composite_id}/rgb.tif" <<'PY'
+    --write-out '%{redirect_url}' "${enhanced_asset_url}")"
+  python3 - "${presigned_url}" "${rclone_url}/${BUCKET}/enhanced/${enhanced_id}/rgb.tif" <<'PY'
 import sys
 from urllib.parse import parse_qs, urlsplit
 
@@ -701,8 +693,8 @@ query = parse_qs(urlsplit(presigned_url).query)
 assert query["X-Amz-Algorithm"] == ["AWS4-HMAC-SHA256"]
 assert query["X-Amz-Signature"]
 PY
-  fetch_and_compare "${presigned_url}" "${FIXTURE_DIR}/${DATASET}/${composite_id}/rgb.tif" \
-    "${tmp_dir}/stac-presigned-${composite_id}.tif"
+  fetch_and_compare "${presigned_url}" "${FIXTURE_DIR}/${ENHANCED_DATASET}/${enhanced_id}/rgb.tif" \
+    "${tmp_dir}/stac-presigned-${enhanced_id}.tif"
 done
 
 log "Checking checked-in STAC examples"
@@ -719,7 +711,7 @@ examples = Path(sys.argv[2]) / "docs/examples/stac"
 fixture = Path(sys.argv[2]) / "tests/data/vienna-s2l2a-26"
 package_r_url = sys.argv[3]
 
-for name in ("public", "composite"):
+for name in ("public", "enhanced"):
     expected = {path.name: json.loads(path.read_text(encoding="utf-8"))
                 for path in (examples / name).glob("*.json")}
     collection = captured / f"{name}-collection.json"
@@ -735,8 +727,9 @@ for name in ("public", "composite"):
         content = content.replace(package_r_url, "https://example.lab.platform.acme.com")
         actual = json.loads(content)
         if actual["type"] == "Feature":
+            asset_root = fixture if name == "public" else fixture.with_name(fixture.name + "-enhanced")
             for key, asset in actual["assets"].items():
-                path = fixture / ("vienna-boundary.geojson" if key == "vienna_boundary"
+                path = asset_root / ("vienna-boundary.geojson" if key == "vienna_boundary"
                                   else actual["id"] + "/" + Path(asset["href"].split("?", 1)[0]).name)
                 with path.open("rb") as asset_file:
                     checksum = "1220" + hashlib.file_digest(asset_file, "sha256").hexdigest()

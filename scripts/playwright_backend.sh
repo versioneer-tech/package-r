@@ -158,7 +158,7 @@ require_command "$rclone_bin"
 
 sentinel_fixture="$repo_root/tests/data/vienna-s2l2a-26"
 if [ ! -f "$sentinel_fixture/vienna-s2l2a-26.parquet" ] || \
-  [ ! -f "$sentinel_fixture/S2B_T33UXP_20260218T100524_L2A/rgb.tif" ] || \
+  [ ! -f "$sentinel_fixture/S2B_T33UXP_20260218T100524_L2A/overview.tif" ] || \
   [ ! -f "$sentinel_fixture/vienna-boundary.geojson" ]; then
   printf '%s\n' \
     'Sentinel-2 test data is not materialized.' \

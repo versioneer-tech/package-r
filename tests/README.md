@@ -72,6 +72,19 @@ the first use installs it if missing. See the
 [catalog guide](../docs/how-to-guides/share-and-preview-data.md#publish-a-stac-compatible-parquet-catalog)
 for the source data and format.
 
+The download also writes one enhanced RGB COG per date and a separate catalog
+under `tests/data/vienna-s2l2a-26-enhanced`. `make setup-tests` creates or
+refreshes these outputs from cached source data. To use another cloud cutoff:
+
+```bash
+uv run --locked --only-group test \
+  python scripts/sentinel_enhance.py --cloud-threshold 50
+```
+
+This command uses only local fixture files and writes `<scene-id>/rgb.tif`.
+The [STAC examples](../docs/examples/stac/index.md) describe the rendering and
+masking. The source fixture keeps the upstream overview for the local browser demo.
+
 ### API integration tests
 
 `make test-integration` starts rclone S3 and packageR on loopback addresses.
@@ -86,21 +99,21 @@ It checks:
 - create, copy, rename, delete, and presigned reads work through rclone VFS
 - TUS uploads can resume and abort, and use `HEAD` for offsets
 - public shares support passwords, share access tokens, and presigned URLs
-- the public and composite exports each contain three Items; public Items
-  omit `rgb.tif`, while protected composite Items sign URLs for their own
+- the public and enhanced exports each contain three Items; public Items
+  omit `rgb.tif`, while protected enhanced Items sign URLs for their own
   storage paths and return the expected file bytes
 - catalog routes return valid STAC Collections and Items with mapped assets,
   Storage, Alternate Assets, and authentication metadata where configured
 - metrics omit object paths
 - generated homes permit access to the owner's files and deny sibling homes
 
-The harness uses share passwords to protect the composite and OIDC-only test
+The harness uses share passwords to protect the enhanced and OIDC-only test
 shares. It checks authentication metadata without a Keycloak gateway and does
 not verify the example platform's token or S3 access rules.
 
-The `public` and `composite` exports use separate temporary directories and
-filtered catalogs. Both are derived from the full Vienna fixture; the browser
-and VS Code demo share keeps all fixture assets, including RGB. The
+The `public` and `enhanced` exports use separate temporary directories and
+catalogs. The enhanced export uses the three observations from the Vienna fixture;
+the browser and VS Code demo share keeps the cropped source assets. The
 [saved STAC examples](../docs/examples/stac/index.md) show the separate exports.
 
 ### Browser tests

@@ -6,7 +6,7 @@
           "auth:refs": [
             "s3-export"
           ],
-          "href": "s3://composite/catalog.parquet",
+          "href": "s3://enhanced/catalog.parquet",
           "storage:refs": [
             "s3-export"
           ]
@@ -15,7 +15,7 @@
       "auth:refs": [
         "oauth2-token"
       ],
-      "href": "https://example.lab.platform.acme.com/api/public/share/composite/catalog.parquet?presign\u0026followRedirect",
+      "href": "https://example.lab.platform.acme.com/api/public/share/enhanced/catalog.parquet?presign\u0026followRedirect",
       "roles": [
         "metadata"
       ],
@@ -44,8 +44,8 @@
         "platform-identity"
       ],
       "credentialProvider": {
-        "signingKeyId": "example.s3.composite",
-        "signingValue": "example.s3.composite",
+        "signingKeyId": "example.s3.enhanced",
+        "signingValue": "example.s3.enhanced",
         "subjectTokenType": "urn:ietf:params:oauth:token-type:access_token",
         "type": "jwtSessionToken"
       },
@@ -53,7 +53,7 @@
       "type": "s3"
     }
   },
-  "description": "Vienna RGB composites",
+  "description": "Vienna enhanced RGB",
   "extent": {
     "spatial": {
       "bbox": [
@@ -74,14 +74,14 @@
       ]
     }
   },
-  "id": "composite",
+  "id": "enhanced",
   "license": "other",
   "links": [
     {
       "auth:refs": [
         "oauth2-token"
       ],
-      "href": "https://example.lab.platform.acme.com/api/public/catalog/composite",
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/enhanced",
       "rel": "self",
       "type": "application/json"
     },
@@ -89,27 +89,27 @@
       "auth:refs": [
         "oauth2-token"
       ],
-      "href": "https://example.lab.platform.acme.com/api/public/catalog/composite?item=S2B_T33UXP_20260218T100524_L2A",
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/enhanced?item=S2B_T33UXP_20260218T100524_L2A",
       "rel": "item",
-      "title": "Vienna RGB · 2026-02-18 · Sentinel-2B · 33UXP",
+      "title": "Vienna enhanced RGB · 2026-02-18 · Sentinel-2B · 33UXP",
       "type": "application/geo+json"
     },
     {
       "auth:refs": [
         "oauth2-token"
       ],
-      "href": "https://example.lab.platform.acme.com/api/public/catalog/composite?item=S2B_T33UXP_20260519T100022_L2A",
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/enhanced?item=S2B_T33UXP_20260519T100022_L2A",
       "rel": "item",
-      "title": "Vienna RGB · 2026-05-19 · Sentinel-2B · 33UXP",
+      "title": "Vienna enhanced RGB · 2026-05-19 · Sentinel-2B · 33UXP",
       "type": "application/geo+json"
     },
     {
       "auth:refs": [
         "oauth2-token"
       ],
-      "href": "https://example.lab.platform.acme.com/api/public/catalog/composite?item=S2B_T33UWP_20260814T095452_L2A",
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/enhanced?item=S2B_T33UWP_20260814T095452_L2A",
       "rel": "item",
-      "title": "Vienna RGB · 2026-08-14 · Sentinel-2B · 33UWP",
+      "title": "Vienna enhanced RGB · 2026-08-14 · Sentinel-2B · 33UWP",
       "type": "application/geo+json"
     },
     {
@@ -126,12 +126,12 @@
   "stac_version": "1.1.0",
   "storage:schemes": {
     "s3-export": {
-      "bucket": "composite",
+      "bucket": "enhanced",
       "platform": "https://example.lab.platform.acme.com",
       "region": "eu-central-1",
       "type": "custom-s3"
     }
   },
-  "title": "Vienna RGB composites",
+  "title": "Vienna enhanced RGB",
   "type": "Collection"
 }

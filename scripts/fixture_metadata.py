@@ -12,9 +12,12 @@ BOUNDARY_LICENSE = "https://creativecommons.org/licenses/by/4.0/"
 def prune_source_metadata(item: dict):
     # Full-tile statistics and processing records do not describe the crop.
     properties = item["properties"]
+    retained = {"datetime", "start_datetime", "end_datetime", "platform", "constellation", "instruments"}
+    if set(item["assets"]) == {"rgb"} and "processing:lineage" in properties:
+        retained.update({"processing:lineage", "processing:software", "renders"})
     item["properties"] = {
         key: value for key, value in properties.items()
-        if key in {"datetime", "start_datetime", "end_datetime", "platform", "constellation", "instruments"}
+        if key in retained
     }
     item["properties"].update({
         "license": "other",
@@ -29,6 +32,10 @@ def prune_source_metadata(item: dict):
         for name, version in (("eo", "v1.1.0"), ("file", "v2.1.0"),
                               ("projection", "v2.0.0"), ("raster", "v1.1.0"))
     ]
+    if "processing:lineage" in item["properties"]:
+        item["stac_extensions"].append("https://stac-extensions.github.io/processing/v1.2.0/schema.json")
+    if "renders" in item["properties"]:
+        item["stac_extensions"].append("https://stac-extensions.github.io/render/v2.0.0/schema.json")
 
 
 def repair_probability_nodata(path: Path):
@@ -71,9 +78,11 @@ def normalize_item(item: dict, root: Path):
     import rasterio
     from rasterio.warp import transform_bounds
 
+    if len(item["assets"]) > 1:
+        item["assets"].pop("rgb", None)
     prune_source_metadata(item)
     mission, tile, *_ = item["id"].split("_")
-    product = "Vienna RGB" if set(item["assets"]) == {"rgb"} else "Vienna crop"
+    product = "Vienna enhanced RGB" if set(item["assets"]) == {"rgb"} else "Vienna crop"
     date = item["properties"]["datetime"][:10]
     item["properties"]["title"] = f"{product} · {date} · Sentinel-2{mission[-1]} · {tile.removeprefix('T')}"
     bounds = []
@@ -83,6 +92,8 @@ def normalize_item(item: dict, root: Path):
             if name == "vienna_boundary":
                 asset["proj:code"] = "EPSG:4326"
                 asset["license"] = "CC-BY-4.0"
+            elif name in {"granule_metadata", "tileinfo_metadata", "product_metadata"}:
+                asset["description"] = "Upstream metadata for the full source tile or product, before the Vienna crop."
             continue
         if name in {"cloud", "snow"}:
             repair_probability_nodata(path)
@@ -98,6 +109,13 @@ def normalize_item(item: dict, root: Path):
                     for key in ("scale", "offset"):
                         if key in source_bands[index]:
                             band[key] = source_bands[index][key]
+                if name == "rgb" and set(item["assets"]) == {"rgb"}:
+                    pixels = source.read(index + 1, masked=True)
+                    count = pixels.count()
+                    statistics = {"valid_percent": float(count * 100 / pixels.size)}
+                    if count:
+                        statistics.update(minimum=int(pixels.min()), maximum=int(pixels.max()))
+                    band["statistics"] = statistics
                 bands.append(band)
             asset.update({
                 "proj:code": source.crs.to_string(),
@@ -108,7 +126,6 @@ def normalize_item(item: dict, root: Path):
             })
         if name == "rgb":
             asset["eo:bands"] = [{"name": name, "common_name": name} for name in ("red", "green", "blue")]
-            asset["description"] = "RGB display from red, green, and blue digital numbers, clipped to 0-3000 and scaled to 0-255."
 
     west = min(b[0] for b in bounds)
     south = min(b[1] for b in bounds)

@@ -95,6 +95,7 @@
           ]
         }
       },
+      "description": "Upstream metadata for the full source tile or product, before the Vienna crop.",
       "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UWP_20260814T095452_L2A/granule_metadata.xml?presign\u0026followRedirect",
       "roles": [
         "metadata"
@@ -273,6 +274,7 @@
           ]
         }
       },
+      "description": "Upstream metadata for the full source tile or product, before the Vienna crop.",
       "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UWP_20260814T095452_L2A/product_metadata.xml?presign\u0026followRedirect",
       "roles": [
         "metadata"
@@ -374,6 +376,7 @@
           ]
         }
       },
+      "description": "Upstream metadata for the full source tile or product, before the Vienna crop.",
       "href": "https://example.lab.platform.acme.com/api/public/share/public/S2B_T33UWP_20260814T095452_L2A/tileinfo_metadata.json?presign\u0026followRedirect",
       "roles": [
         "metadata"

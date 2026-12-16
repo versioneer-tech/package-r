@@ -24,7 +24,7 @@ class LocalDevelopmentTests(unittest.TestCase):
         for name in (
             ".vscode/package-r.db", "frontend/dist/public/index.html",
             "tests/data/vienna-s2l2a-26/vienna-s2l2a-26.parquet",
-            "tests/data/vienna-s2l2a-26/S2B_T33UXP_20260218T100524_L2A/rgb.tif",
+            "tests/data/vienna-s2l2a-26/S2B_T33UXP_20260218T100524_L2A/overview.tif",
             "tests/data/vienna-s2l2a-26/vienna-boundary.geojson",
         ):
             path = self.root / name

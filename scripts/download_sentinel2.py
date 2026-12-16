@@ -13,23 +13,21 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import numpy
 import rasterio
 import requests
 import stac_geoparquet.arrow
 from pystac import Item
-from rasterio.enums import ColorInterp
 from rasterio.shutil import copy as copy_raster
 from rasterio.transform import array_bounds
 from rasterio.warp import transform_bounds
 from rasterio.windows import Window, from_bounds, transform as window_transform
 
 from fixture_metadata import normalize_item
+from sentinel_enhance import build_catalog
 
 STAC_API_URL = "https://earth-search.aws.element84.com/v1"
 COLLECTION_ID = "sentinel-2-c1-l2a"
 VIENNA_BBOX = (16.18, 48.11, 16.58, 48.32)
-RGB_REFLECTANCE_MAX = 3000
 SCENE_IDS = (
     "S2B_T33UXP_20260218T100524_L2A",
     "S2B_T33UXP_20260519T100022_L2A",
@@ -163,82 +161,6 @@ def write_clipped_cog(source_url: str, destination: Path):
         output_temporary.unlink(missing_ok=True)
 
 
-def raster_projection(dataset: rasterio.DatasetReader):
-    projection = {
-        "proj:shape": [dataset.height, dataset.width],
-        "proj:transform": list(dataset.transform)[:6],
-    }
-    if dataset.crs.to_epsg() is not None:
-        projection["proj:code"] = f"EPSG:{dataset.crs.to_epsg()}"
-    return projection
-
-
-def write_rgb_cog(item_directory: Path):
-    destination = item_directory / "rgb.tif"
-    if destination.is_file():
-        with rasterio.open(destination) as existing:
-            return destination, raster_projection(existing)
-
-    temporary = destination.with_suffix(".working.tif")
-    output_temporary = destination.with_suffix(".working.cog.tif")
-    try:
-        sources = [
-            rasterio.open(item_directory / f"{band}.tif")
-            for band in ("red", "green", "blue")
-        ]
-        try:
-            reference = sources[0]
-            for source in sources[1:]:
-                if (
-                    source.width != reference.width
-                    or source.height != reference.height
-                    or source.transform != reference.transform
-                    or source.crs != reference.crs
-                ):
-                    raise RuntimeError("RGB source bands do not use the same grid")
-
-            reflectance = numpy.stack([source.read(1) for source in sources])
-            rgb = numpy.clip(reflectance, 0, RGB_REFLECTANCE_MAX)
-            rgb = numpy.rint(rgb * (255 / RGB_REFLECTANCE_MAX)).astype("uint8")
-
-            profile = reference.profile.copy()
-            profile.update(
-                driver="GTiff",
-                count=3,
-                dtype="uint8",
-                nodata=0,
-                compress="DEFLATE",
-                photometric="RGB",
-            )
-            with rasterio.open(temporary, "w", **profile) as target:
-                target.write(rgb)
-                target.colorinterp = (
-                    ColorInterp.red,
-                    ColorInterp.green,
-                    ColorInterp.blue,
-                )
-
-            copy_raster(
-                temporary,
-                output_temporary,
-                driver="COG",
-                blocksize=512,
-                compress="DEFLATE",
-                overview_resampling="AVERAGE",
-                bigtiff="IF_SAFER",
-            )
-            projection = raster_projection(reference)
-        finally:
-            for source in sources:
-                source.close()
-
-        os.replace(output_temporary, destination)
-        return destination, projection
-    finally:
-        temporary.unlink(missing_ok=True)
-        output_temporary.unlink(missing_ok=True)
-
-
 def write_vienna_boundary():
     snapshot = REPOSITORY_ROOT / "scripts" / "fixtures" / "vienna-boundary.geojson.gz"
     with gzip.open(snapshot, "rb") as source:
@@ -317,15 +239,6 @@ def main():
                 )
                 local_assets[target_key] = asset_dict
 
-            rgb_path, rgb_projection = write_rgb_cog(item_directory)
-            local_assets["rgb"] = {
-                "href": rgb_path.relative_to(OUTPUT_DIR).as_posix(),
-                "type": "image/tiff; application=geotiff; profile=cloud-optimized",
-                "title": "Vienna RGB composite",
-                "roles": ["visual"],
-                **rgb_projection,
-            }
-
             for target_key, candidates in METADATA_ASSETS.items():
                 source_key, asset = matching_asset(item, candidates)
                 if asset is None:
@@ -356,6 +269,7 @@ def main():
     print(f"\nWriting {CATALOG_PATH}...")
     arrow_table = stac_geoparquet.arrow.parse_stac_items_to_arrow(processed_items)
     stac_geoparquet.arrow.to_parquet(arrow_table, CATALOG_PATH)
+    build_catalog(CATALOG_PATH)
     print("Done.")
 
 

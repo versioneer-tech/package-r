@@ -1,15 +1,15 @@
 # Rendered STAC examples
 
-These documents show the `public` and `composite` exports of the Vienna
+These documents show the `public` and `enhanced` exports of the Vienna
 Sentinel-2 scenes. URLs and identity settings are examples.
 
 | Share | Collection | Items |
 | --- | --- | --- |
 | `public` | [Collection](public/collection.json) | [February](public/S2B_T33UXP_20260218T100524_L2A.json), [May](public/S2B_T33UXP_20260519T100022_L2A.json), [August](public/S2B_T33UWP_20260814T095452_L2A.json) |
-| `composite` | [Collection](composite/collection.json) | [February](composite/S2B_T33UXP_20260218T100524_L2A.json), [May](composite/S2B_T33UXP_20260519T100022_L2A.json), [August](composite/S2B_T33UWP_20260814T095452_L2A.json) |
+| `enhanced` | [Collection](enhanced/collection.json) | [February](enhanced/S2B_T33UXP_20260218T100524_L2A.json), [May](enhanced/S2B_T33UXP_20260519T100022_L2A.json), [August](enhanced/S2B_T33UWP_20260814T095452_L2A.json) |
 
 `public` permits anonymous HTTP and S3 reads and omits `rgb.tif`. The protected
-`composite` export contains only `rgb.tif`. Both have the same three scene IDs
+`enhanced` export contains only `rgb.tif`. Both have the same three scene IDs
 and acquisition times. Each Collection links to its filtered Parquet catalog.
 
 ## Authentication
@@ -35,7 +35,7 @@ contains the client ID and scopes. In Items, find it under
 STAC Browser 5.1.0 shows **Authentication required** in both the **Preferred**
 (HTTP) and **s3** asset tabs.
 
-![Protected composite Item in STAC Browser](../../imgs/screenshots/composite-stac-browser-auth.png)
+![Protected RGB Item in STAC Browser](../../imgs/screenshots/composite-stac-browser-auth.png)
 
 The [platform recipe below](#example-platform-with-keycloak) shows the share
 inputs and gateway rules. [ADR-002](../../architecture/0002-publish-parquet-catalogs-as-stac.md)
@@ -49,7 +49,7 @@ A platform at `https://platform.acme.com` uses
 Its `example` lab exposes packageR and an S3 gateway at
 `https://example.lab.platform.acme.com`. Protected routes accept tokens with
 audience `example`. The lab serves an anonymous `public` share and a protected
-`composite` share. The STAC metadata tells clients which routes need a
+`enhanced` share. The STAC metadata tells clients which routes need a
 token and how to reach the same files through S3. These are example policies;
 packageR renders them, while the platform gateway enforces them.
 
@@ -60,7 +60,7 @@ physical bucket:
 | Export and share | packageR share path | Contents | HTTP access |
 | --- | --- | --- | --- |
 | `public` | `/mybucket/public` | Scene assets without `rgb.tif` | Anonymous |
-| `composite` | `/mybucket/composite` | Only `rgb.tif` for each scene | Keycloak session or bearer token with audience `example` |
+| `enhanced` | `/mybucket/enhanced` | Only `rgb.tif` for each scene | Keycloak session or bearer token with audience `example` |
 
 Exports can use separate physical buckets or different prefixes in one bucket,
 as here; the gateway exposes each export as a virtual bucket.
@@ -69,7 +69,7 @@ Assets use safe paths
 relative to the export root, such as
 `./S2B_T33UXP_20260218T100524_L2A/overview.tif` and
 `./S2B_T33UXP_20260218T100524_L2A/rgb.tif`.
-Keep the composite files outside every anonymous shared tree, including
+Keep the enhanced files outside every anonymous shared tree, including
 other shares of the bucket root. A filtered catalog does not restrict file
 access through a share.
 
@@ -83,11 +83,11 @@ It omits expiration and asset mappings and sets no packageR password. See the
 for the supported fields.
 
 The Collection URLs are `/api/public/catalog/public` and
-`/api/public/catalog/composite`. Assets use `/api/public/share/{share}/...`.
+`/api/public/catalog/enhanced`. Assets use `/api/public/share/{share}/...`.
 The gateway must allow anonymous requests to `/share/public/`, its subpaths,
 and all `public` Collection, Item, and asset routes. It must require
-authentication for `/share/composite/`, its subpaths, and the corresponding
-`composite` API routes. Direct access to packageR must not bypass these rules.
+authentication for `/share/enhanced/`, its subpaths, and the corresponding
+`enhanced` API routes. Direct access to packageR must not bypass these rules.
 The `public` segment in the API path does not select that rule.
 Browser requests can start a login redirect; API requests without a valid
 session or bearer token return an authentication error. S3 access has a
@@ -114,15 +114,15 @@ aws --endpoint-url https://example.lab.platform.acme.com --region eu-central-1 \
   --no-sign-request s3 cp s3://public/catalog.parquet ./catalog.parquet
 ```
 
-After the gateway rules are in place, add `composite` with this metadata:
+After the gateway rules are in place, add `enhanced` with this metadata:
 
 ```bash
-./package-r shares add default composite /mybucket/composite \
+./package-r shares add default enhanced /mybucket/enhanced \
   --password= \
-  --description="Vienna RGB composites" \
+  --description="Vienna enhanced RGB" \
   --catalog-name=catalog.parquet \
   --stac-metadata='{
-  "title": "Vienna RGB composites",
+  "title": "Vienna enhanced RGB",
   "httpAuth": {
     "issuerUrl": "https://identity.acme.com/realms/acme",
     "audience": "example",
@@ -139,7 +139,7 @@ After the gateway rules are in place, add `composite` with this metadata:
   },
   "s3": {
     "endpointUrl": "https://example.lab.platform.acme.com",
-    "bucket": "composite",
+    "bucket": "enhanced",
     "region": "eu-central-1",
     "auth": {
       "issuerUrl": "https://identity.acme.com/realms/acme",
@@ -147,8 +147,8 @@ After the gateway rules are in place, add `composite` with this metadata:
     },
     "credentialProvider": {
       "type": "jwtSessionToken",
-      "signingKeyId": "example.s3.composite",
-      "signingValue": "example.s3.composite"
+      "signingKeyId": "example.s3.enhanced",
+      "signingValue": "example.s3.enhanced"
     },
     "identityRefs": ["platform-identity"]
   }
@@ -166,9 +166,9 @@ the proposed extension fields and client requirements.
 
 The advertised S3 endpoint can differ from packageR's storage backend.
 Presigned HTTP URLs use the backend's
-endpoint, bucket, and object key. A URL for the February composite therefore
+endpoint, bucket, and object key. A URL for the enhanced February image therefore
 starts with
-`https://storage.acme.com/mybucket/composite/S2B_T33UXP_20260218T100524_L2A/rgb.tif?`.
+`https://storage.acme.com/mybucket/enhanced/S2B_T33UXP_20260218T100524_L2A/rgb.tif?`.
 
 Protected HTTP links select `oauth2-token` through `auth:refs`; protected S3
 alternates select `s3-export`. The schemes appear at the Collection root or
