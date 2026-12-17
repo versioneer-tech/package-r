@@ -136,7 +136,7 @@ binary.
 | `make test-tooling test-unit test-race` | Repository tests, Go units, and race checks; no external service. First catalog use can download DuckDB's `httpfs` extension. |
 | `make setup-tests && make test` | Full test suite. API and browser tests start and stop their own loopback rclone S3 and app services. |
 | `make candidate VERSION=snapshot-local` | Saved production binary and OCI image in `dist/candidate/`; needs Docker Buildx. |
-| `make smoke-candidate security security-verify` | Saved-artifact smoke checks through loopback S3 and security scans; needs Docker and Skopeo. |
+| `make smoke-candidate security security-verify REPORTS_DIR=build/local-candidate` | Saved-artifact smoke checks through loopback S3 and security scans. Use a new report directory for each scan. |
 
 See [test scope and data](tests/README.md) and the
 [full local CI sequence](#run-checks-locally). Screenshot comparisons
@@ -198,30 +198,24 @@ comparisons need the pinned Playwright CI container. From the repository root:
   make test
   make vulncheck
   make candidate VERSION="snapshot-$(git rev-parse HEAD)"
-  make smoke-candidate security security-verify
+  run_dir="$(mktemp -d build/candidate-check.XXXXXX)"
+  make smoke-candidate security security-verify REPORTS_DIR="$run_dir/reports"
 )
 ```
 
-These targets do not publish. Saved candidates remain in `dist/candidate/`;
-scan records remain in `build/security/`. See the [scan policy](SECURITY.md#scan-policy)
-for release blockers and the [test guide](tests/README.md) for individual suites.
+`make candidate` saves the Linux AMD64 binary archive, OCI image, manifest, and
+locked dependency inputs in `dist/candidate/`. The smoke checks start the
+saved binary and image against loopback rclone S3, then check version, health,
+embedded JavaScript, and a public-share read. They clean up their temporary
+processes and resources. Read `reports/summary.md` under the run directory
+for scan results. See the [scan policy](SECURITY.md#scan-policy) for release
+blockers and the [test guide](tests/README.md) for individual suites.
 
 Use `python3 scripts/ci-checks.py --base main`, or the known PR base, to select
 checks. It includes committed, staged, unstaged, and untracked changes. For
 `docs_only=true`, run `make lint-files test-tooling docs`; otherwise use the
 full sequence above. Unknown files, empty or unavailable comparisons, dependency
 and build inputs, and screenshot baselines require full checks.
-
-For a local release rescan, put its source checkout at the release commit in
-`build/release-source`, its published binary archive in
-`build/release-metadata/linux-amd64-package-r.tar.gz`, and its manifest, when
-available, in `build/release-metadata/security-manifest.json`. Run:
-
-```bash
-make security-rescan RELEASE_IMAGE='ghcr.io/versioneer-tech/package-r@sha256:<digest>'
-```
-
-Without a manifest, use the matching image tag instead of a digest.
 
 ### Cleanup
 
@@ -274,9 +268,27 @@ git -c tag.gpgSign=false tag "$release_tag"
 git push origin "$release_tag"
 ```
 
-The workflow reuses full validation or runs the missing full cycle. A
-documentation-only commit needs no manual Tests run. The tag needs no message;
-notes come from `CHANGELOG.md`. Later edits do not change a published release.
+The workflow checks default-branch protection and release ancestry. It reuses
+full Tests for the exact tagged commit from a `main` push, a manual `main` run,
+or an earlier release attempt. It waits up to 90 minutes for active main Tests.
+If only documentation checks ran, or no run exists, it calls the shared full
+workflow at the tagged commit. A successful PR run alone does not qualify.
+Failed or incomplete full Tests, unexpected skips, API errors, and timeouts
+block publication without an automatic retry.
+
+After qualification, CI rechecks the branch and commit, builds and smoke-tests
+the versioned candidate, and scans it. The publication job retrieves the
+candidate and reports by artifact ID and checks their contents and current
+policy. It uploads the binary, manifest, three SBOMs, scan records, checksums,
+and artifact IDs to a draft release. It copies the saved image with its checked
+digest to the release tag and the `-amd64` tag, then publishes the draft and
+versioned documentation. `required_publication` checks the whole sequence.
+
+Publication is queued. Before moving `latest`, CI checks the numeric version
+against GitHub releases, versioned documentation, and the current image label.
+Only a current stable release can advance those aliases. RCs are prereleases.
+The release notes use the matching changelog section and GitHub's generated
+notes. An RC can use the base version's changelog section.
 
 ### Retry publication
 
@@ -295,3 +307,28 @@ Use the release's `publication.json` to identify the saved pair and
 `release-checksums.txt` to verify its assets. Candidates expire after seven days.
 If the pair is unavailable or fails the current scan policy, stop recovery and
 prepare a new version with current checks. Keep existing assets and tags intact.
+
+### Rescan a published release
+
+Run the [daily workflow](.github/workflows/security-daily.yaml) manually to scan
+published tags. Use a comma-separated `release-tags` list or leave it empty for
+the [default selection](SECURITY.md#daily-release-scans). Unknown tags fail.
+For an older release without a security manifest, enter its tag explicitly
+and enable `allow-tag-only`.
+
+For a local rescan, check out the manifest's commit in
+`build/release-source` and save the published binary archive and
+`security-manifest.json` in `build/release-metadata/`. Use the manifest's
+image digest and a new report directory.
+
+```bash
+mkdir -p build
+run_dir="$(mktemp -d build/release-rescan.XXXXXX)"
+make security-rescan REPORTS_DIR="$run_dir/reports" \
+  RELEASE_IMAGE='ghcr.io/versioneer-tech/package-r@sha256:<digest>'
+```
+
+For a tag-only rescan, check out the source at the published tag, use the
+matching image tag, and set `ALLOW_TAG_ONLY=true`. Set `RELEASE_SOURCE_DIR`
+and `RELEASE_METADATA_DIR` to use other checkouts and downloads. See the
+[scan policy](SECURITY.md#daily-release-scans) for coverage limits.

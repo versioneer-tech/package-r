@@ -27,8 +27,8 @@ class ReleaseSelectionTests(unittest.TestCase):
         releases.append(self.release("vnext.2.0.0", draft=True))
         releases.append(self.release("vnext.3.0.0", prerelease=True))
         self.assertEqual(security.select_releases(releases), {"include": [
-            {"tag": "vnext.1.10.0", "manifest": True},
-            {"tag": "vnext.1.11.0-rc.10", "manifest": True},
+            {"tag": "vnext.1.10.0", "manifest": True, "allow_tag_only": False},
+            {"tag": "vnext.1.11.0-rc.10", "manifest": True, "allow_tag_only": False},
         ]})
 
     def test_stable_publication_retires_its_candidates(self):
@@ -36,23 +36,27 @@ class ReleaseSelectionTests(unittest.TestCase):
             "vnext.1.1.0-rc.1", "vnext.1.1.0", "vnext.1.2.0-rc.1", "vnext.1.2.0",
         )]
         self.assertEqual(security.select_releases(releases), {"include": [
-            {"tag": "vnext.1.2.0", "manifest": True},
+            {"tag": "vnext.1.2.0", "manifest": True, "allow_tag_only": False},
         ]})
 
     def test_first_release_candidate_and_empty_repository(self):
         with self.assertRaisesRegex(ValueError, "No published artifacts selected"):
             security.select_releases([])
         self.assertEqual(security.select_releases([self.release("vnext.1.0.0-rc.1")]), {"include": [
-            {"tag": "vnext.1.0.0-rc.1", "manifest": True},
+            {"tag": "vnext.1.0.0-rc.1", "manifest": True, "allow_tag_only": False},
         ]})
 
     def test_manual_selection_can_scan_an_old_release_and_rejects_unknown_tags(self):
         releases = [self.release("vnext.1.0.0", assets=[]), self.release("vnext.1.2.0")]
-        self.assertEqual(security.select_releases(releases, "vnext.1.0.0, vnext.1.0.0"), {"include": [
-            {"tag": "vnext.1.0.0", "manifest": False},
+        self.assertEqual(security.select_releases(releases, "vnext.1.0.0, vnext.1.0.0", allow_tag_only=True), {"include": [
+            {"tag": "vnext.1.0.0", "manifest": False, "allow_tag_only": True},
         ]})
         with self.assertRaisesRegex(ValueError, "Unknown published release tags"):
             security.select_releases(releases, "vnext.9.0.0")
+        with self.assertRaisesRegex(ValueError, "require explicit"):
+            security.select_releases(releases, " ", allow_tag_only=True)
+        self.assertEqual(security.select_releases(releases[:1])["include"][0],
+                         {"tag": "vnext.1.0.0", "manifest": False, "allow_tag_only": False})
 
 
 class SecurityGateTests(unittest.TestCase):
@@ -141,7 +145,9 @@ class SecurityGateTests(unittest.TestCase):
             if arguments[1] == failed_command:
                 raise security.subprocess.CalledProcessError(2, arguments)
             if arguments[1] == "version":
-                return security.subprocess.CompletedProcess(arguments, 0, stdout='{"Version":"test"}')
+                return security.subprocess.CompletedProcess(arguments, 0, stdout=json.dumps({
+                    "Version": "test", "VulnerabilityDB": {"UpdatedAt": "2026-12-03T00:00:00Z"},
+                }))
             output = Path(arguments[arguments.index("--output") + 1])
             if arguments[1] == "convert":
                 security.write_json(output, self.sbom())
@@ -151,6 +157,7 @@ class SecurityGateTests(unittest.TestCase):
 
         with patch.object(security.subprocess, "run", side_effect=trivy), patch.object(security, "datetime") as clock:
             clock.now.return_value = datetime(2026, 12, 3, tzinfo=UTC)
+            self.reports = Path(tempfile.mkdtemp(dir=self.root)) / "reports"
             return security.scan(
                 ["--input", str(self.candidate / "image.tar")], self.candidate / "inputs", self.reports,
                 "test-trivy", self.candidate / "inputs/go", security.sha256(self.candidate / "security-manifest.json"),
@@ -218,8 +225,11 @@ class SecurityGateTests(unittest.TestCase):
         self.assertEqual(self.scan_candidate(), 1)
         summary = json.loads((self.reports / "scan-summary.json").read_text())
         self.assertEqual(summary["scopes"]["image"]["ids"], ["CVE-2026-1234", "CVE-2026-9999"])
+        scan_notes = (self.reports / "summary.md").read_text()
+        self.assertIn("2026-12-03T00:00:00Z", scan_notes)
+        self.assertIn("CVE-2026-9999", scan_notes)
 
-    def test_available_fix_requires_a_reason_for_either_exception_type(self):
+    def test_fix_availability_requires_matching_exception_type_and_reason(self):
         finding = {"VulnerabilityID": "CVE-2026-1234", "Severity": "HIGH",
                    "PkgName": "test-go", "InstalledVersion": "1.0.0"}
         self.image["Results"][0]["Vulnerabilities"] = [finding.copy()]
@@ -231,7 +241,10 @@ class SecurityGateTests(unittest.TestCase):
             "package": "test-go", "installed_version": "1.0.0",
         })
         security.write_json(self.policy_path, policy)
-        self.assertEqual(self.scan_candidate(), 0)
+        self.assertEqual(self.scan_candidate(), 1)
+        summary = json.loads((self.reports / "scan-summary.json").read_text())
+        self.assertEqual(summary["scopes"]["image"]["blocking"], 1)
+        self.assertEqual(summary["scopes"]["go"]["blocking"], 0)
         self.image["Results"][0]["Vulnerabilities"][0]["FixedVersion"] = "2.0.0"
         self.go["Results"][1]["Vulnerabilities"][0]["FixedVersion"] = "2.0.0"
         self.assertEqual(self.scan_candidate(), 1)
@@ -241,8 +254,10 @@ class SecurityGateTests(unittest.TestCase):
         for entry in policy["exceptions"]:
             entry["accepted_reason"] = "Awaiting a rebuilt artifact."
         security.write_json(self.policy_path, policy)
-        self.assertEqual(self.scan_candidate(), 0)
-        security.verify(self.candidate, self.reports, date(2026, 12, 3))
+        self.assertEqual(self.scan_candidate(), 1)
+        summary = json.loads((self.reports / "scan-summary.json").read_text())
+        self.assertEqual(summary["scopes"]["image"]["blocking"], 0)
+        self.assertEqual(summary["scopes"]["go"]["blocking"], 1)
 
     def test_dependency_exceptions_require_exact_inventory_and_findings(self):
         finding = {"VulnerabilityID": "CVE-2026-1234", "Severity": "HIGH",
@@ -518,8 +533,53 @@ class SecurityGateTests(unittest.TestCase):
         manifest = json.loads(manifest_path.read_text())
         manifest["image"] = "registry.example.com/test-other"
         security.write_json(manifest_path, manifest)
-        with self.assertRaisesRegex(ValueError, "does not match"):
+        with self.assertRaisesRegex(ValueError, "manifest identity"):
             security.release_ref("vnext.1.2.3", manifest_path)
+
+    def test_rescan_requires_the_published_manifest_and_matching_inputs(self):
+        manifest_path = self.candidate / "security-manifest.json"
+        binary = self.candidate / "linux-amd64-package-r.tar.gz"
+        changed_binary = self.root / "changed.tar.gz"
+        changed_binary.write_bytes(b"different binary archive")
+        reports = self.root / "rescan-reports"
+        for manifest, commit, image, archive, message in (
+            (self.root / "missing.json", "a" * 40, self.reference, binary, "Missing published security manifest"),
+            (manifest_path, "b" * 40, self.reference, binary, "published release commit"),
+            (manifest_path, "a" * 40, self.reference, changed_binary, "binary archive does not match"),
+            (manifest_path, "a" * 40, security.REPOSITORY + ":vnext.1.2.3", binary, "image or binary archive"),
+            (manifest_path, "a" * 40, self.reference, binary, None),
+        ):
+            arguments = ["security.py", "rescan", "--source", str(self.source), "--binary", str(archive),
+                         "--image", image, "--manifest", str(manifest), "--reports", str(reports), "--trivy", "test-trivy"]
+            with self.subTest(message=message), patch.object(sys, "argv", arguments), \
+                    patch.object(security.subprocess, "check_output", return_value=commit + "\n"), \
+                    patch.object(security, "scan", return_value=0) as scan:
+                if message:
+                    with self.assertRaisesRegex(ValueError, message):
+                        security.main()
+                    scan.assert_not_called()
+                else:
+                    self.assertEqual(security.main(), 0)
+                    self.assertEqual(scan.call_args.kwargs["image_reference"], self.reference)
+                    self.assertEqual(scan.call_args.kwargs["release"]["commit"], commit)
+                    self.assertFalse(scan.call_args.kwargs["release"]["tag_only"])
+
+    def test_explicit_tag_only_scan_does_not_claim_a_verified_digest(self):
+        manifest = self.root / "missing.json"
+        image = security.REPOSITORY + ":vnext.1.2.3"
+        with patch.object(security.subprocess, "check_output", return_value="a" * 40 + "\n"), \
+                patch.object(security, "scan", return_value=0) as scan:
+            self.assertEqual(security.rescan_release(self.source, self.candidate / "linux-amd64-package-r.tar.gz",
+                                                    image, manifest, self.root / "rescan-reports", "test-trivy", True), 0)
+        self.assertIsNone(scan.call_args.kwargs["image_reference"])
+        self.assertTrue(scan.call_args.kwargs["release"]["tag_only"])
+
+    def test_new_scan_preserves_existing_reports(self):
+        summary = self.reports / "scan-summary.json"
+        saved = summary.read_bytes()
+        with self.assertRaisesRegex(ValueError, "Use a new report directory"):
+            security.scan([], self.candidate / "inputs", self.reports, "test-trivy", self.candidate / "inputs/go")
+        self.assertEqual(summary.read_bytes(), saved)
 
     def test_failed_scan_cannot_authorize_publication(self):
         self.summary["passed"] = False

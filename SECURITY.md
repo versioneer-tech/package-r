@@ -30,29 +30,10 @@ Daily scans check published releases with current vulnerability data.
 
 ### CI workflows
 
-See [Contributing](CONTRIBUTING.md#continuous-integration) for workflow scope
-and [local checks](CONTRIBUTING.md#run-checks-locally). The final
-`required_checks` job rejects failed, cancelled, missing, or unexpectedly
-skipped jobs. Merge enforcement also needs a branch rule that requires this
-status; workflow definitions alone do not establish that rule.
+See [CI](CONTRIBUTING.md#continuous-integration) and the
+[local check procedure](CONTRIBUTING.md#run-checks-locally).
 
 ### Candidate build
-
-`make candidate` uses frozen frontend dependencies, embeds the frontend in the
-Go binary, and builds the Linux AMD64 OCI image. DuckDB requires CGO. Files are
-saved under `dist/candidate/`:
-
-| File | Contents |
-| --- | --- |
-| `image.tar` | OCI image archive |
-| `linux-amd64-package-r.tar.gz` | Production binary |
-| `security-manifest.json` | Version, source commit, image digest, and checksums |
-| `inputs/` | Go and frontend dependency scan inputs |
-
-Before upload, `make smoke-candidate` runs the saved binary and image against
-loopback rclone S3. It checks startup, version, health, embedded JavaScript,
-and a public-share read. It removes its temporary processes and resources.
-Later jobs retrieve artifacts by ID and verify their checksums and image digest.
 
 The runtime image uses Distroless C++ for Debian 13 and runs without a shell
 as UID 1000 and GID 100. The build supplies Debian's patched `libzstd1`,
@@ -92,11 +73,13 @@ inventories, reports, or SBOMs also block release.
 
 Keep temporary risk acceptances in
 [vulnerability-exceptions.json](scripts/vulnerability-exceptions.json).
-Record the acceptance date and reviewer email. Give a reason when deferring
-an available fix. Acceptance is limited to the reviewed severity and exact
-image or dependency inventory. Review entries periodically against the current
-candidate and supported releases. Remove entries when none of those scans
-needs them.
+Record the acceptance date and reviewer email. All entries name the advisory
+and severity. A dependency exception is required for an unfixed HIGH and must
+match the scan scope, inventory checksum, package, and installed version.
+An image exception for a CRITICAL or a fixable HIGH finding must match the
+exact image digest. Give a reason when deferring an available fix. Review
+entries periodically against the current candidate and supported releases.
+Remove entries when these scans no longer need them.
 
 ### DuckDB native library
 
@@ -107,41 +90,10 @@ module. These checks do not scan DuckDB's C++ code or extensions separately.
 
 ### Release gate
 
-A pushed release tag starts this sequence:
-
-1. Check default-branch protection and verify that the release commit is an
-   ancestor of its current head. Reuse full Tests for the exact tagged
-   commit from a `main` push, a manual `main` run, or an earlier release
-   attempt. Wait up to 90 minutes for active main Tests. If only documentation
-   checks ran, or no run exists, call the shared full Tests workflow at the
-   tagged commit. A successful PR run alone does not qualify. Failed checks,
-   incomplete prior full-test attempts, unexpected skips, API errors, and
-   timeouts block publication without an automatic full-CI fallback.
-2. Recheck branch protection and ancestry, then build and smoke-test the versioned candidate.
-3. Scan it, retrieve the candidate and scan records by artifact ID, and run
-   `make security-verify`. This checks saved contents and the current policy.
-4. Recheck protection, ancestry, and security policy. Reject versioned image
-   tags with a different digest. Upload the binary, manifest, three SBOMs,
-   scan records, checksums, and artifact IDs to a draft release. Copy the
-   checked image without rebuilding it, preserve its digest, then publish the draft.
-5. Publish versioned documentation after the artifacts.
-
-`required_publication` rejects failed, cancelled, missing, or unexpectedly
-skipped jobs. Only the optional full Tests cycle can be skipped when CI is reused.
-
-Publication is queued without cancelling an active release. Before moving
-`latest`, jobs compare numeric versions in GitHub releases, documentation,
-and the current image label. Older stable releases and RCs cannot move stable
-aliases backward. Documentation retries check current versions again.
-Checking jobs have read permissions; only publication jobs receive writes.
-
-Notes use the matching CHANGELOG section plus GitHub's generated notes. RCs
-can use the base version's section. A missing or empty section blocks release.
-Images receive the release tag and an additional `-amd64` tag; RCs are prereleases.
-
-Publication resumes from the saved candidate and reports. Follow the
-[retry procedure](CONTRIBUTING.md#retry-publication). These checks cannot
-prevent registry tag changes made outside the workflow.
+Follow the [release procedure](CONTRIBUTING.md#releases). Checking jobs have
+read permissions. Publication jobs receive write permissions for their outputs.
+Release checks apply to the saved candidate and cannot prevent registry tag
+changes outside the workflow.
 
 ### Daily release scans
 
@@ -150,11 +102,12 @@ newer version, or only the newest RC when no stable exists. They compare
 versions numerically and skip drafts and superseded RCs. No selected published
 artifacts is an error, including when the repository has no releases.
 
-For older published versions, set the manual `release-tags` input to
-comma-separated tags. Empty input uses the default selection; unknown tags fail.
-Scans use the release manifest's source commit, hashes, and immutable image
-digest. Without a manifest, they use the image tag, published binary, and tagged
-dependency inputs. Exceptions scoped to an image require its digest.
+Scans require the release manifest and verify the source commit, binary archive
+and dependency input checksums, and image digest. The
+[manual rescan procedure](CONTRIBUTING.md#rescan-a-published-release) explains
+how to select published tags and opt in to a tag-only scan for an older
+release. Tag-only results cannot verify immutable release identity or use
+digest-scoped exceptions.
 
 Missing artifacts or blocking results fail the workflow. Scans do not rebuild,
 remove, or replace releases. A finding can require a new release; a default-branch
@@ -165,7 +118,8 @@ fix does not change an existing artifact.
 Trivy reports and CycloneDX JSON SBOMs are in `build/security/`.
 `scan-summary.json` records findings, matching exceptions, scanner and database
 versions, and policy and report checksums.
-`summary.md` provides the job summary. govulncheck writes `build/security/govulncheck.txt`.
+`summary.md` lists blocking findings and the Trivy database update time.
+govulncheck writes `build/go-vulnerabilities/govulncheck.txt`.
 
 | Record | Retention |
 | --- | --- |

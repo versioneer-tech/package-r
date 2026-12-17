@@ -110,28 +110,33 @@ candidate: build ## Build the binary, OCI image, and dependency scan inputs
 smoke-candidate: ## Check the saved binary and image against local S3 storage
 	$Q uv run --locked --only-group tools python scripts/smoke_candidate.py --candidate dist/candidate
 
+REPORTS_DIR ?= build/security
+
 .PHONY: security
 security: $(trivy) ## Scan the existing candidate and enforce the release policy
 	$Q uv run --locked --only-group tools python scripts/security.py scan \
-		--candidate dist/candidate --reports build/security --trivy $(trivy)
+		--candidate dist/candidate --reports '$(REPORTS_DIR)' --trivy $(trivy)
 
 .PHONY: security-verify
 security-verify: ## Check that the candidate matches its successful scan
 	$Q uv run --locked --only-group tools python scripts/security.py verify \
-		--candidate dist/candidate --reports build/security
+		--candidate dist/candidate --reports '$(REPORTS_DIR)'
 
 .PHONY: vulncheck
 vulncheck: $(govulncheck) ## Check Go source for calls to known vulnerable code
-	$Q mkdir -p build/security
-	$Q set -o pipefail; CGO_ENABLED=1 $(govulncheck) ./... 2>&1 | tee build/security/govulncheck.txt
+	$Q mkdir -p build/go-vulnerabilities
+	$Q set -o pipefail; CGO_ENABLED=1 $(govulncheck) ./... 2>&1 | tee build/go-vulnerabilities/govulncheck.txt
+
+RELEASE_SOURCE_DIR ?= build/release-source
+RELEASE_METADATA_DIR ?= build/release-metadata
 
 .PHONY: security-rescan
 security-rescan: $(trivy) ## Scan a published release and its dependency manifests
 	$Q uv run --locked --only-group tools python scripts/security.py rescan \
-		--source build/release-source --image '$(RELEASE_IMAGE)' \
-		--binary build/release-metadata/linux-amd64-package-r.tar.gz \
-		--manifest build/release-metadata/security-manifest.json \
-		--reports build/security --trivy $(trivy)
+		--source '$(RELEASE_SOURCE_DIR)' --image '$(RELEASE_IMAGE)' \
+		--binary '$(RELEASE_METADATA_DIR)/linux-amd64-package-r.tar.gz' \
+		--manifest '$(RELEASE_METADATA_DIR)/security-manifest.json' \
+		--reports '$(REPORTS_DIR)' --trivy $(trivy) $(if $(filter true,$(ALLOW_TAG_ONLY)),--allow-tag-only)
 
 # ------------------------------------------------------------------------------
 # Lint Targets

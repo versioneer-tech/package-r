@@ -40,6 +40,8 @@ jobs:
         run: |
           if test -f build/security/summary.md; then
             cat build/security/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Security scan summary is unavailable. Check the candidate download and scan steps.' >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Retain JSON reports and SBOMs
         id: upload

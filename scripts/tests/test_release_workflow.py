@@ -130,6 +130,29 @@ class ReleaseWorkflowTests(unittest.TestCase):
                         self.assertEqual(release_checks.select("test/project", COMMIT, 2, 0,
                                                               lambda message: None), expected)
 
+    def test_active_default_branch_ci_must_finish_before_publication(self):
+        run = {"id": 1, "run_attempt": 1, "head_sha": COMMIT, "head_branch": "main", "event": "push",
+               "status": "in_progress", "conclusion": None, "html_url": "https://example.com/test-run"}
+        for timed_out in (False, True):
+            def pages(path, key):
+                if "tag.yaml" in path:
+                    return iter(())
+                status = {"status": "completed", "conclusion": "success"} if sleep.called else {}
+                return iter([{**run, **status}])
+
+            with self.subTest(timed_out=timed_out), \
+                    patch.object(release_checks, "require_protected_branch", return_value="main"), \
+                    patch.object(release_checks, "pages", side_effect=pages), \
+                    patch.object(release_checks, "jobs_for", return_value=dict.fromkeys(release_checks.FULL, "success")), \
+                    patch.object(release_checks.time, "sleep") as sleep:
+                if timed_out:
+                    with self.assertRaisesRegex(ValueError, "Timed out waiting for Tests"):
+                        release_checks.select("test/project", COMMIT, 2, 0, lambda message: None)
+                    sleep.assert_not_called()
+                else:
+                    self.assertFalse(release_checks.select("test/project", COMMIT, 2, 30, lambda message: None))
+                    sleep.assert_called_once()
+
     def test_incomplete_release_attempts_block_fallback_but_skipped_cycles_do_not(self):
         run = {"id": 2, "run_attempt": 2, "head_sha": COMMIT, "event": "push",
                "status": "in_progress", "html_url": "https://example.com/release"}

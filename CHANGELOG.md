@@ -1,6 +1,6 @@
 # Changelog
 
-This changelog covers packageR vNext releases.
+This changelog covers releases of [packageR](https://github.com/versioneer-tech/package-r).
 
 ## vnext.1.4.1 - 2026-12-16
 
@@ -84,7 +84,9 @@ This changelog covers packageR vNext releases.
 
 ## vnext.1.0.0 - 2026-09-26
 
-### Now based on rclone VFS
+- Inital set of capabilities to share S3 files and folders through a web interface with geospatial previews and STAC catalogs.
+
+### Branch & API Compatibility
 
 packageR now uses an embedded rclone VFS. It does not need an external FUSE
 mount or a similar remount.
@@ -95,4 +97,3 @@ Environment variables now use the `PACKAGE_R_*` prefix. Compatibility with the
 now-deprecated File Browser project is no longer maintained.
 
 Existing capabilities, including package sharing and dynamic STAC APIs, remain.
-See the [documentation](docs/index.md) for details.

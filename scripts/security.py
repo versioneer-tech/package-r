@@ -10,6 +10,7 @@ import sys
 import tarfile
 import tempfile
 from datetime import UTC, date, datetime
+from html import escape
 from pathlib import Path
 
 import yaml
@@ -57,7 +58,7 @@ def parse_vulnerability_exceptions(data: bytes) -> dict[tuple, dict]:
         if (not isinstance(scope, str) or
                 not (IMMUTABLE_IMAGE.fullmatch(scope) or dependency and scope in ("go", "frontend"))):
             raise ValueError("Vulnerability exceptions require an immutable image or a dependency scan scope")
-        if severity not in ("HIGH", "CRITICAL"):
+        if severity not in ("HIGH", "CRITICAL") or (dependency and severity != "HIGH"):
             raise ValueError("Invalid vulnerability exception severity")
         accepted_on, accepted_by = entry["accepted_on"], entry["accepted_by"]
         if not isinstance(accepted_on, str) or date.fromisoformat(accepted_on).isoformat() != accepted_on:
@@ -94,13 +95,11 @@ def apply_vulnerability_exceptions(assessment: dict, report: dict, scope: str | 
     result = {**assessment, "dependencies_sha256": digest, "blocking_findings": [], "accepted": []}
     for finding in [*assessment["blocking_findings"], *assessment["unfixed_high_findings"]]:
         key = (scope, finding["Severity"], finding["VulnerabilityID"])
-        image = exceptions.get(key)
-        dependency = exceptions.get((*key, digest, finding.get("PkgName"), finding.get("InstalledVersion")))
         has_fix = bool((finding.get("FixedVersion") or "").strip())
-        entry = next((entry for entry in (image, dependency)
-                      if entry and date.fromisoformat(entry["accepted_on"]) <= today and
-                      (not has_fix or entry.get("accepted_reason"))), None)
-        if entry:
+        if finding["Severity"] == "HIGH" and not has_fix:
+            key += (digest, finding.get("PkgName"), finding.get("InstalledVersion"))
+        entry = exceptions.get(key)
+        if entry and date.fromisoformat(entry["accepted_on"]) <= today and (not has_fix or entry.get("accepted_reason")):
             result["accepted"].append({**finding, "exception": entry})
         else:
             result["blocking_findings"].append(finding)
@@ -317,11 +316,27 @@ def assess(scope: str, report: dict, frontend: Path) -> dict:
 
 
 def write_scan_summary(reports: Path, summary: dict) -> None:
+    database = summary.get("scanner", {}).get("VulnerabilityDB") or {}
+    database_updated = database.get("UpdatedAt") or "Unavailable"
     lines = ["# Security scan", "", "Result: **" + ("PASS" if summary["passed"] else "FAIL") + "**", "",
-             "| Scope | Packages | Blocking | Accepted | Unfixed HIGH |", "| --- | ---: | ---: | ---: | ---: |"]
+             f"Trivy vulnerability database updated: `{database_updated}`", ""]
+    if summary.get("tag_only"):
+        lines.extend(["Tag-only scan. The published image digest and artifact checksums are unverified.", ""])
+    lines.extend(["Counts are package occurrences. Unfixed HIGH includes accepted findings.", "",
+                  "| Scope | Packages | Blocking | Accepted | Unfixed HIGH |", "| --- | ---: | ---: | ---: | ---: |"])
     for scope, assessment in summary["scopes"].items():
         lines.append(f"| {scope} | {assessment['packages']} | {assessment['blocking']} | "
                      f"{len(assessment['accepted'])} | {assessment['unfixed_high']} |")
+    blocking = [(scope, finding) for scope, assessment in summary["scopes"].items()
+                for finding in assessment["blocking_findings"]]
+    if blocking:
+        lines.extend(["", "## Blocking vulnerabilities", "",
+                      "| Scope | Advisory | Severity | Package | Installed version | Fixed version |",
+                      "| --- | --- | --- | --- | --- | --- |"])
+    for scope, finding in blocking:
+        cells = (scope, finding["VulnerabilityID"], finding["Severity"], finding.get("PkgName") or "Unknown",
+                 finding.get("InstalledVersion") or "Unknown", (finding.get("FixedVersion") or "").strip() or "No fix listed")
+        lines.append("| " + " | ".join(escape(" ".join(cell.split())).replace("|", "&#124;") for cell in cells) + " |")
     findings = [finding for assessment in summary["scopes"].values() for finding in assessment["accepted"]]
     if findings:
         lines.extend(["", "## Accepted findings", ""])
@@ -332,20 +347,25 @@ def write_scan_summary(reports: Path, summary: dict) -> None:
                      f"accepted on {entry['accepted_on']} by {entry['accepted_by']}.")
     if summary["errors"]:
         lines.extend(["", "## Errors", "", *["- " + error for error in summary["errors"]]])
-    lines.extend(["", "Counts are package occurrences. Full reports and policy are retained with scan-summary.json."])
+    lines.extend(["", "Full reports and policy are retained with scan-summary.json."])
     (reports / "summary.md").write_text("\n".join(lines) + "\n")
 
 
 def scan(image: list[str], directory: Path, reports: Path, trivy: str, go_directory: Path, binding: str = "",
-         image_reference: str | None = None) -> int:
-    reports.mkdir(parents=True, exist_ok=True)
-    (reports / "scan-summary.json").unlink(missing_ok=True)
+         image_reference: str | None = None, release: dict | None = None) -> int:
+    try:
+        reports.mkdir(parents=True, exist_ok=False)
+    except FileExistsError as error:
+        raise ValueError(f"Use a new report directory: {reports}") from error
+    if release is not None:
+        write_json(reports / "release.json", release)
     scanned_at = datetime.now(UTC)
     summary = {"passed": False, "candidate_manifest_sha256": binding, "scopes": {}, "errors": [],
                "image": image_reference, "scanned_at": scanned_at.isoformat()}
+    if release is not None:
+        summary["tag_only"] = release["tag_only"]
     exceptions = {}
     policy_path = reports / VULNERABILITY_EXCEPTIONS.name
-    policy_path.unlink(missing_ok=True)
     try:
         policy = VULNERABILITY_EXCEPTIONS.read_bytes()
         policy_path.write_bytes(policy)
@@ -359,8 +379,6 @@ def scan(image: list[str], directory: Path, reports: Path, trivy: str, go_direct
     for scope, target in targets.items():
         report_path = reports / f"{scope}.json"
         sbom_path = reports / f"{scope}.cdx.json"
-        report_path.unlink(missing_ok=True)
-        sbom_path.unlink(missing_ok=True)
         try:
             subprocess.run([
                 trivy, *target, "--config", "", "--cache-dir", "build/trivy-cache",
@@ -395,6 +413,8 @@ def scan(image: list[str], directory: Path, reports: Path, trivy: str, go_direct
     )
     report_names = {f"{scope}{suffix}" for scope in SCOPES for suffix in (".json", ".cdx.json")}
     report_names.add(VULNERABILITY_EXCEPTIONS.name)
+    if release is not None:
+        report_names.add("release.json")
     summary["reports"] = {name: sha256(reports / name) for name in sorted(report_names) if (reports / name).is_file()}
     write_json(reports / "scan-summary.json", summary)
     write_scan_summary(reports, summary)
@@ -443,15 +463,26 @@ def verify_scan_policy(summary: dict, reports: Path, reference: str, frontend: P
             raise ValueError(f"Unaccepted findings remain: {scope}")
 
 
-def release_ref(tag: str, manifest_path: Path) -> None:
+def read_release_manifest(path: Path, allow_tag_only: bool) -> dict | None:
+    try:
+        manifest = json.loads(path.read_bytes())
+    except FileNotFoundError as error:
+        if allow_tag_only:
+            return None
+        raise ValueError(f"Missing published security manifest: {path}") from error
+    if (not RELEASE.fullmatch(manifest["version"]) or manifest["image"] != REPOSITORY or
+            not DIGEST.fullmatch(manifest["image_digest"]) or not re.fullmatch(r"[0-9a-f]{40}", manifest["commit"])):
+        raise ValueError("Invalid release manifest identity")
+    return manifest
+
+
+def release_ref(tag: str, manifest_path: Path, allow_tag_only: bool = False) -> None:
     if not RELEASE.fullmatch(tag):
         raise ValueError("Invalid release tag")
-    if manifest_path.is_file():
-        manifest = json.loads(manifest_path.read_text())
-        if manifest["version"] != tag or manifest["image"] != REPOSITORY:
+    manifest = read_release_manifest(manifest_path, allow_tag_only)
+    if manifest is not None:
+        if manifest["version"] != tag:
             raise ValueError("Release manifest does not match the requested release")
-        if not DIGEST.fullmatch(manifest["image_digest"]) or not re.fullmatch(r"[0-9a-f]{40}", manifest["commit"]):
-            raise ValueError("Invalid release manifest identity")
         print("commit=" + manifest["commit"])
         print("image=" + REPOSITORY + "@" + manifest["image_digest"])
     else:
@@ -459,11 +490,13 @@ def release_ref(tag: str, manifest_path: Path) -> None:
         print("image=" + REPOSITORY + ":" + tag)
 
 
-def select_releases(releases: list[dict], tags: str = "") -> dict:
+def select_releases(releases: list[dict], tags: str = "", allow_tag_only: bool = False) -> dict:
     published = {
         release["tag_name"]: release for release in releases
         if not release["draft"] and RELEASE.fullmatch(release["tag_name"])
     }
+    if allow_tag_only and not tags.strip():
+        raise ValueError("Tag-only scans require explicit published release tags")
     if tags.strip():
         selected = list(dict.fromkeys(re.split(r"[\s,]+", tags.strip())))
         missing = set(selected) - published.keys()
@@ -482,11 +515,40 @@ def select_releases(releases: list[dict], tags: str = "") -> dict:
             selected.append(max(candidates, key=version))
     if not selected:
         raise ValueError("No published artifacts selected; a stable release or release candidate is required")
-    return {"include": [
-        {"tag": tag, "manifest": any(asset["name"] == "security-manifest.json"
-                                     for asset in published[tag]["assets"])}
-        for tag in selected
-    ]}
+    include = []
+    for tag in selected:
+        manifest = any(asset["name"] == "security-manifest.json" for asset in published[tag]["assets"])
+        include.append({"tag": tag, "manifest": manifest, "allow_tag_only": allow_tag_only and not manifest})
+    return {"include": include}
+
+
+def rescan_release(source: Path, binary: Path, image: str, manifest_path: Path, reports: Path,
+                   trivy: str, allow_tag_only: bool) -> int:
+    manifest = read_release_manifest(manifest_path, allow_tag_only)
+    commit = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
+    binary_hash = sha256(binary)
+    if manifest is not None:
+        if commit != manifest["commit"]:
+            raise ValueError("Source checkout does not match the published release commit")
+        reference = REPOSITORY + "@" + manifest["image_digest"]
+        if image != reference or binary_hash != manifest["binary_archive_sha256"]:
+            raise ValueError("Published release image or binary archive does not match the manifest")
+    else:
+        reference = None
+        prefix = REPOSITORY + ":"
+        if not image.startswith(prefix) or not RELEASE.fullmatch(image.removeprefix(prefix)):
+            raise ValueError("A tag-only scan requires a versioned packageR image tag")
+    with tempfile.TemporaryDirectory(prefix="package-r-rescan-") as directory:
+        staged = Path(directory)
+        inputs(source, staged)
+        hashes = input_hashes(staged)
+        if manifest is not None and manifest["inputs"] != hashes:
+            raise ValueError("Published release dependency inputs changed")
+        unpack_binary(binary, staged / "go/package-r")
+        release = {"commit": commit, "image": image, "inputs": hashes, "binary_archive_sha256": binary_hash,
+                   "tag_only": manifest is None}
+        return scan(["--image-src", "remote", "--platform", "linux/amd64", image], staged, reports, trivy,
+                    go_directory=staged / "go", image_reference=reference, release=release)
 
 
 def main() -> int:
@@ -506,8 +568,10 @@ def main() -> int:
     ref_parser = commands.add_parser("release-ref")
     ref_parser.add_argument("--tag", required=True)
     ref_parser.add_argument("--manifest", type=Path, required=True)
+    ref_parser.add_argument("--allow-tag-only", action="store_true")
     releases_parser = commands.add_parser("releases")
     releases_parser.add_argument("--tags", default="", help="Published tags to scan instead of the supported releases.")
+    releases_parser.add_argument("--allow-tag-only", action="store_true")
     rescan = commands.add_parser("rescan")
     rescan.add_argument("--source", type=Path, required=True)
     rescan.add_argument("--binary", type=Path, required=True)
@@ -515,6 +579,7 @@ def main() -> int:
     rescan.add_argument("--manifest", type=Path, required=True)
     rescan.add_argument("--reports", type=Path, required=True)
     rescan.add_argument("--trivy", required=True)
+    rescan.add_argument("--allow-tag-only", action="store_true")
     args = parser.parse_args()
     if args.command == "prepare":
         prepare(args.source, args.candidate, args.version, args.commit)
@@ -531,33 +596,18 @@ def main() -> int:
     elif args.command == "verify":
         verify(args.candidate, args.reports)
     elif args.command == "release-ref":
-        release_ref(args.tag, args.manifest)
+        release_ref(args.tag, args.manifest, args.allow_tag_only)
     elif args.command == "releases":
         releases = [release for page in json.load(sys.stdin) for release in page]
-        print(json.dumps(select_releases(releases, args.tags)))
+        print(json.dumps(select_releases(releases, args.tags, args.allow_tag_only)))
     elif args.command == "rescan":
-        with tempfile.TemporaryDirectory(prefix="package-r-rescan-") as directory:
-            staged = Path(directory)
-            inputs(args.source, staged)
-            unpack_binary(args.binary, staged / "go/package-r")
-            if args.manifest.is_file():
-                manifest = json.loads(args.manifest.read_text())
-                actual_inputs = input_hashes(staged)
-                actual_inputs.pop("go/package-r")
-                if manifest["inputs"] != actual_inputs or args.image != REPOSITORY + "@" + manifest["image_digest"] or manifest["binary_archive_sha256"] != sha256(args.binary):
-                    raise ValueError("Published release artifact or dependency inputs changed")
-            args.reports.mkdir(parents=True, exist_ok=True)
-            commit = subprocess.check_output(["git", "-C", str(args.source), "rev-parse", "HEAD"], text=True).strip()
-            write_json(args.reports / "release.json", {"commit": commit, "image": args.image, "inputs": input_hashes(staged)})
-            reference = args.image if IMMUTABLE_IMAGE.fullmatch(args.image) else None
-            return scan(["--image-src", "remote", "--platform", "linux/amd64", args.image], staged, args.reports, args.trivy,
-                        go_directory=staged / "go", image_reference=reference)
+        return rescan_release(args.source, args.binary, args.image, args.manifest, args.reports, args.trivy, args.allow_tag_only)
     return 0
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (ValueError, KeyError, OSError) as error:
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as error:
         print(str(error), file=sys.stderr)
         sys.exit(1)

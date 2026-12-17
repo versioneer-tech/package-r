@@ -9,6 +9,10 @@ on:
         description: Published tags to scan, separated by commas; empty selects supported releases
         type: string
         default: ""
+      allow-tag-only:
+        description: Allow explicitly selected releases without a security manifest
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -26,7 +30,6 @@ jobs:
     timeout-minutes: 10
     outputs:
       matrix: ${{ steps.releases.outputs.matrix }}
-      count: ${{ steps.releases.outputs.count }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -37,16 +40,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAGS: ${{ inputs.release-tags }}
+          ALLOW_TAG_ONLY: ${{ inputs.allow-tag-only }}
         run: |
           set -euo pipefail
+          options=()
+          if [[ "$ALLOW_TAG_ONLY" == true ]]; then
+            options+=(--allow-tag-only)
+          fi
           matrix="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" |
-            uv run --locked --only-group tools python scripts/security.py releases --tags "$RELEASE_TAGS")"
+            uv run --locked --only-group tools python scripts/security.py releases --tags "$RELEASE_TAGS" "${options[@]}")"
           printf 'matrix=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
-          printf 'count=%s\n' "$(jq '.include | length' <<< "$matrix")" >> "$GITHUB_OUTPUT"
 
   scan:
     needs: releases
-    if: needs.releases.outputs.count != '0'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -72,13 +78,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ matrix.tag }}
         run: gh release download "$RELEASE_TAG" --pattern security-manifest.json --dir build/release-metadata
-      - name: Select immutable release identity
+      - name: Resolve release identity
         id: release
         env:
           RELEASE_TAG: ${{ matrix.tag }}
+          ALLOW_TAG_ONLY: ${{ matrix.allow_tag_only }}
         run: |
+          options=()
+          if [[ "$ALLOW_TAG_ONLY" == true ]]; then
+            options+=(--allow-tag-only)
+            echo 'This tag-only scan cannot verify immutable release identity.' >> "$GITHUB_STEP_SUMMARY"
+          fi
           uv run --locked --only-group tools python scripts/security.py release-ref \
-            --tag "$RELEASE_TAG" --manifest build/release-metadata/security-manifest.json >> "$GITHUB_OUTPUT"
+            --tag "$RELEASE_TAG" --manifest build/release-metadata/security-manifest.json "${options[@]}" >> "$GITHUB_OUTPUT"
       - name: Get release dependency manifests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -106,6 +118,7 @@ jobs:
       - name: Scan published image and release dependencies
         env:
           RELEASE_IMAGE: ${{ steps.release.outputs.image }}
+          ALLOW_TAG_ONLY: ${{ matrix.allow_tag_only }}
           DOCKER_CONFIG: ${{ runner.temp }}/release-registry-auth
         run: make security-rescan RELEASE_IMAGE="$RELEASE_IMAGE"
       - name: Show security summary
@@ -113,6 +126,8 @@ jobs:
         run: |
           if test -f build/security/summary.md; then
             cat build/security/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Security scan summary is unavailable. Check release selection, download, and verification.' >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Retain daily reports and SBOMs
         if: always()
