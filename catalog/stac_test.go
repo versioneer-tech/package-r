@@ -350,16 +350,12 @@ func TestExternalAssetItemKeepsShareCollection(t *testing.T) {
 	if err := normalizeItemProperties(entry); err != nil {
 		t.Fatal(err)
 	}
-	addItemLinks(entry, &QueryOptions{
-		AssetsURL:       "https://example.lab.platform.acme.com/api/public/share/export",
-		CatalogEndpoint: "https://example.lab.platform.acme.com/api/public/catalog/export/",
-		CollectionID:    "export",
-		STAC: &share.STACMetadata{HTTPAuth: &share.STACHTTPAuth{STACAuth: share.STACAuth{
+	addItemLinks(entry, "export", "https://example.lab.platform.acme.com/api/public/catalog/export",
+		&share.STACMetadata{HTTPAuth: &share.STACHTTPAuth{STACAuth: share.STACAuth{
 			IssuerURL: "https://identity.acme.com/realms/acme", Audience: "example",
-		}}},
-	})
+		}}})
 	links := entry["links"].([]map[string]interface{})
-	if len(links) != 2 || links[0]["href"] != "https://example.lab.platform.acme.com/api/public/catalog/export?item=external-item" ||
+	if len(links) != 2 || links[0]["href"] != "https://example.lab.platform.acme.com/api/public/catalog/export/items/external-item" ||
 		links[1]["rel"] != "collection" || links[1]["href"] != "https://example.lab.platform.acme.com/api/public/catalog/export" {
 		t.Fatalf("missing Collection link for an external asset Item: %#v", links)
 	}

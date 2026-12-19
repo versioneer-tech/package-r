@@ -2,6 +2,14 @@
 
 This changelog covers releases of [packageR](https://github.com/versioneer-tech/package-r).
 
+## vnext.1.5.0 - 2026-12-19
+
+- multi collection support for stac-geoparquet
+
+- enable stac items pagination
+
+- add field of the worlds example for vienna
+
 ## vnext.1.4.1 - 2026-12-16
 
 - dependency and security upgrades

@@ -16,6 +16,8 @@ nav:
       - Operator guides:
           - Configuration: how-to-guides/configuration.md
           - Kubernetes: how-to-guides/kubernetes.md
+  - Use cases:
+      - Compare Vienna’s field maps: usecases/vienna-parcels/index.md
   - Reference guides:
       - HTTP API: reference-guides/http-api.md
       - Rendered STAC examples: examples/stac/index.md

@@ -440,7 +440,7 @@
   "id": "S2B_T33UXP_20260519T100022_L2A",
   "links": [
     {
-      "href": "https://example.lab.platform.acme.com/api/public/catalog/public?item=S2B_T33UXP_20260519T100022_L2A",
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/public/items/S2B_T33UXP_20260519T100022_L2A",
       "rel": "self",
       "type": "application/geo+json"
     },

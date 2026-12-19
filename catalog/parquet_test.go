@@ -43,17 +43,17 @@ func TestParquetCatalogPreservesItemsAndLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	collection := CollectionFromItems("test-share", options.CatalogEndpoint, "Test data", result, nil, "", "")
-	links := itemLinks(collection)
-	if len(links) != len(rows)+1 {
-		t.Fatalf("expected one discoverable link per Item, got %#v", links)
+	items := collectionItems(result)
+	if len(items) != len(rows) {
+		t.Fatalf("expected %d Items, got %d", len(rows), len(items))
 	}
-	for index, link := range links[1:] {
+	for index, feature := range items {
+		link := itemLinks(feature)[0]
 		parsed, parseErr := url.Parse(link["href"].(string))
 		if parseErr != nil {
 			t.Fatal(parseErr)
 		}
-		options.ItemID = parsed.Query().Get("item")
+		options.ItemID = strings.TrimPrefix(parsed.Path, "/api/public/catalog/test-share/items/")
 		item, queryErr := QueryCatalogParquet(context.Background(), options)
 		if queryErr != nil {
 			t.Fatal(queryErr)
@@ -111,11 +111,74 @@ func TestParquetCatalogRejectsDuplicateIDs(t *testing.T) {
 	}
 }
 
+func TestParquetCatalogRendersOnlyTheRequestedPage(t *testing.T) {
+	options := &QueryOptions{
+		CatalogURL: writeCatalogTestParquet(t, []catalogTestRow{
+			{id: "z", href: "outside-page.tif", invalidTime: true},
+			{id: "a", href: "first-page.tif"},
+		}),
+		CatalogEndpoint: "https://package.example/catalog/share",
+		CollectionID:    "share",
+		View:            Items,
+		Limit:           1,
+	}
+	page, err := QueryCatalogParquet(context.Background(), options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := collectionItems(page)
+	if len(items) != 1 || items[0]["id"] != "a" || page["numberMatched"] != int64(2) {
+		t.Fatalf("expected the first Item of two matches, got %#v", page)
+	}
+}
+
+func TestParquetCatalogScopesItemsByCollection(t *testing.T) {
+	options := &QueryOptions{
+		CatalogURL: writeCatalogTestParquet(t, []catalogTestRow{
+			{id: "shared", collection: "public", href: "public.tif"},
+			{id: "shared", collection: "enhanced", href: "enhanced.tif"},
+			{id: "unique", href: "unassigned.tif"},
+		}),
+		CatalogEndpoint: "https://package.example/api/public/catalog/share",
+		CollectionID:    "share",
+		View:            Root,
+	}
+	ctx := context.Background()
+	root, err := QueryCatalogParquet(ctx, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root["type"] != "Catalog" || len(itemLinks(root)) != 6 {
+		t.Fatalf("expected data link and three child Collections: %#v", root)
+	}
+
+	options.ItemID = "shared"
+	if _, queryErr := QueryCatalogParquet(ctx, options); !errors.Is(queryErr, ErrAmbiguousItem) {
+		t.Fatalf("expected an ambiguous Item ID, got %v", queryErr)
+	}
+	options.CollectionFilter = "public"
+	item, err := QueryCatalogParquet(ctx, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item["id"] != "shared" || item["collection"] != "public" ||
+		itemLinks(item)[0]["href"] != options.CatalogEndpoint+"/collections/public/items/shared" {
+		t.Fatalf("unexpected scoped Item: %#v", item)
+	}
+	options.CollectionFilter, options.ItemID = "share", "unique"
+	item, err = QueryCatalogParquet(ctx, options)
+	if err != nil || item["collection"] != "share" {
+		t.Fatalf("unexpected Item in the fallback Collection: %#v, %v", item, err)
+	}
+}
+
 type catalogTestRow struct {
-	id       string
-	geometry string
-	href     string
-	bbox     []float64
+	id          string
+	collection  string
+	geometry    string
+	href        string
+	bbox        []float64
+	invalidTime bool
 }
 
 func writeCatalogTestParquet(t *testing.T, rows []catalogTestRow) string {
@@ -127,7 +190,7 @@ func writeCatalogTestParquet(t *testing.T, rows []catalogTestRow) string {
 	}
 	defer func() { _ = conn.Close() }()
 	if _, err := conn.ExecContext(ctx, `CREATE OR REPLACE TEMP TABLE test_catalog (
-		id VARCHAR, geometry VARCHAR, bbox DOUBLE[], assets VARCHAR,
+		id VARCHAR, collection VARCHAR, geometry VARCHAR, bbox DOUBLE[], assets VARCHAR,
 		start_datetime VARCHAR, end_datetime VARCHAR
 	)`); err != nil {
 		t.Fatal(err)
@@ -141,8 +204,8 @@ func writeCatalogTestParquet(t *testing.T, rows []catalogTestRow) string {
 			t.Fatal(err)
 		}
 		if _, err := conn.ExecContext(ctx, `INSERT INTO test_catalog VALUES
-			(?, ?, [?, ?, ?, ?], ?, '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z')`,
-			row.id, row.geometry, row.bbox[0], row.bbox[1], row.bbox[2], row.bbox[3], string(assets)); err != nil {
+			(?, NULLIF(?, ''), ?, [?, ?, ?, ?], ?, CASE WHEN ? THEN 'invalid' ELSE '2026-01-01T00:00:00Z' END, '2026-01-02T00:00:00Z')`,
+			row.id, row.collection, row.geometry, row.bbox[0], row.bbox[1], row.bbox[2], row.bbox[3], string(assets), row.invalidTime); err != nil {
 			t.Fatal(err)
 		}
 	}

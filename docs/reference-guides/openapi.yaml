@@ -472,17 +472,19 @@ paths:
     get:
       tags: [Catalogs]
       operationId: getPublicCatalog
-      summary: Get a public STAC Collection or one Item by id
+      summary: Get a public STAC Collection, Catalog, or one Item by id
       security:
         - {}
         - SharePassword: []
       responses:
         "200":
-          description: A STAC Collection, or one Item when item is supplied.
+          description: A STAC Collection or Catalog, or one Item when item is supplied.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/STACCollection"
+                oneOf:
+                  - $ref: "#/components/schemas/STACCollection"
+                  - $ref: "#/components/schemas/STACCatalog"
             application/geo+json:
               schema:
                 $ref: "#/components/schemas/STACFeature"
@@ -492,6 +494,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          description: The Item id occurs in multiple Collections.
         "500":
           $ref: "#/components/responses/InternalError"
     head:
@@ -512,6 +516,147 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
+
+  /api/public/catalog/{hash}/items:
+    parameters:
+      - $ref: "#/components/parameters/ShareHash"
+      - $ref: "#/components/parameters/CatalogLimit"
+      - $ref: "#/components/parameters/CatalogOffset"
+    get:
+      tags: [Catalogs]
+      operationId: listPublicCatalogItems
+      summary: List Items in a single-Collection share
+      security:
+        - {}
+        - SharePassword: []
+      responses:
+        "200":
+          $ref: "#/components/responses/STACItemsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/public/catalog/{hash}/items/{itemId}:
+    parameters:
+      - $ref: "#/components/parameters/ShareHash"
+      - $ref: "#/components/parameters/CatalogItemPath"
+    get:
+      tags: [Catalogs]
+      operationId: getPublicCatalogItem
+      summary: Get an Item by its share-wide unique id
+      security:
+        - {}
+        - SharePassword: []
+      responses:
+        "200":
+          $ref: "#/components/responses/STACItemResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The Item id occurs in multiple Collections.
+
+  /api/public/catalog/{hash}/collections:
+    parameters:
+      - $ref: "#/components/parameters/ShareHash"
+    get:
+      tags: [Catalogs]
+      operationId: listPublicCatalogCollections
+      summary: List Collections in a multi-Collection share
+      security:
+        - {}
+        - SharePassword: []
+      responses:
+        "200":
+          description: The published Collections and navigation links.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [collections, links]
+                properties:
+                  collections:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/STACCollection"
+                  links:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/STACLink"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/public/catalog/{hash}/collections/{collectionId}:
+    parameters:
+      - $ref: "#/components/parameters/ShareHash"
+      - $ref: "#/components/parameters/CatalogCollectionPath"
+    get:
+      tags: [Catalogs]
+      operationId: getPublicCatalogCollection
+      summary: Get a Collection from a multi-Collection share
+      security:
+        - {}
+        - SharePassword: []
+      responses:
+        "200":
+          description: A STAC Collection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/STACCollection"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/public/catalog/{hash}/collections/{collectionId}/items:
+    parameters:
+      - $ref: "#/components/parameters/ShareHash"
+      - $ref: "#/components/parameters/CatalogCollectionPath"
+      - $ref: "#/components/parameters/CatalogLimit"
+      - $ref: "#/components/parameters/CatalogOffset"
+    get:
+      tags: [Catalogs]
+      operationId: listPublicCollectionItems
+      summary: List Items in a Collection
+      security:
+        - {}
+        - SharePassword: []
+      responses:
+        "200":
+          $ref: "#/components/responses/STACItemsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/public/catalog/{hash}/collections/{collectionId}/items/{itemId}:
+    parameters:
+      - $ref: "#/components/parameters/ShareHash"
+      - $ref: "#/components/parameters/CatalogCollectionPath"
+      - $ref: "#/components/parameters/CatalogItemPath"
+    get:
+      tags: [Catalogs]
+      operationId: getPublicCollectionItem
+      summary: Get an Item from a Collection
+      security:
+        - {}
+        - SharePassword: []
+      responses:
+        "200":
+          $ref: "#/components/responses/STACItemResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /api/public/catalog/{hash}/{path}:
     parameters:
@@ -573,10 +718,40 @@ components:
       name: item
       in: query
       required: false
-      description: Select one Item by its unique id. Unknown ids return 404.
+      description: Select one Item by id. Unknown ids return 404 and ambiguous ids return 409.
       schema:
         type: string
         minLength: 1
+    CatalogCollectionPath:
+      name: collectionId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    CatalogItemPath:
+      name: itemId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    CatalogLimit:
+      name: limit
+      in: query
+      description: Page size. Values above 1000 use the maximum.
+      schema:
+        type: integer
+        minimum: 1
+        default: 100
+    CatalogOffset:
+      name: offset
+      in: query
+      description: Number of Items to skip. Use the next link to advance.
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
     ObjectPath:
       name: path
       in: path
@@ -667,6 +842,18 @@ components:
         minimum: 0
 
   responses:
+    STACItemResponse:
+      description: A matching STAC Item.
+      content:
+        application/geo+json:
+          schema:
+            $ref: "#/components/schemas/STACFeature"
+    STACItemsResponse:
+      description: A page of STAC Items.
+      content:
+        application/geo+json:
+          schema:
+            $ref: "#/components/schemas/STACFeatureCollection"
     STACResponse:
       description: A matching STAC Item or an ItemCollection.
       content:
@@ -885,6 +1072,24 @@ components:
           type: integer
         height:
           type: integer
+
+    STACCatalog:
+      type: object
+      required: [type, stac_version, id, description, links]
+      properties:
+        type:
+          const: Catalog
+        stac_version:
+          type: string
+        id:
+          type: string
+        description:
+          type: string
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/STACLink"
+      additionalProperties: true
 
     STACCollection:
       type: object

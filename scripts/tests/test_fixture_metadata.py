@@ -26,10 +26,26 @@ class FixtureMetadataTests(unittest.TestCase):
         self.assertEqual(set(item["properties"]), {"datetime", "platform", "license", "description"})
         self.assertNotIn("collection", item)
         self.assertEqual(item["properties"]["datetime"], "2026-05-19T10:07:11Z")
-        self.assertEqual(len(item["links"]), 1)
-        item["assets"]["vienna_boundary"] = {"href": "vienna-boundary.geojson"}
+        expected_links = [{
+            "rel": "license",
+            "href": "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice",
+            "type": "application/pdf",
+            "title": "Legal notice on the use of Copernicus Sentinel Data and Service Information",
+        }]
+        self.assertEqual(item["links"], expected_links)
+        self.assertNotIn("CC BY 4.0", item["properties"]["description"])
+
+        boundary = {
+            "href": "vienna-boundary.geojson",
+            "license": "CC-BY-4.0",
+            "description": "City of Vienna Open Government Data, CC BY 4.0",
+        }
+        item["assets"]["vienna_boundary"] = boundary
         prune_source_metadata(item)
-        self.assertEqual(len(item["links"]), 2)
+        self.assertEqual(item["links"], expected_links)
+        self.assertNotIn("license", boundary)
+        self.assertNotIn("CC BY 4.0", boundary["description"])
+        self.assertIn("https://creativecommons.org/licenses/by/4.0/", item["properties"]["description"])
 
     def test_local_bytes_replace_source_metadata_and_cover_generated_assets(self):
         with tempfile.TemporaryDirectory(prefix="test-fixture-metadata-") as directory:

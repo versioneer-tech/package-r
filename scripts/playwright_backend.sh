@@ -117,7 +117,13 @@ start_rclone() {
   export AWS_ENDPOINT_URL="http://127.0.0.1:${rclone_port}"
 
   mkdir -p "$tmp_dir/home" "$tmp_dir/rclone/$bucket_name"
-  cp -R "$repo_root/tests/data/." "$tmp_dir/rclone/$bucket_name/"
+  (
+    shopt -s dotglob
+    for fixture in "$repo_root/tests/data/"*; do
+      [ "${fixture##*/}" != landsat-c2-l2-2023-06 ] || continue
+      cp -R "$fixture" "$tmp_dir/rclone/$bucket_name/"
+    done
+  )
 
   env -i \
 	HOME="$tmp_dir/home" \

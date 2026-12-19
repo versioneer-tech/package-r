@@ -25,6 +25,12 @@ which buckets and objects packageR can access. User scopes, path rules, and
 permissions further limit what each user can do. See
 [Configuration](how-to-guides/configuration.md) for the full access model.
 
+## Use cases
+
+[Compare Vienna’s field maps](usecases/vienna-parcels/index.md) on your laptop
+or a small cloud VM. Start with a few-minute Python example, then explore
+the same data with packageR and STAC Browser.
+
 ## Choose a guide
 
 - **Installation:** [Download and run](how-to-guides/get-started.md)

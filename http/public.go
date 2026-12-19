@@ -30,80 +30,84 @@ type catalogedFile struct {
 	ShareExpire      int64
 }
 
-var withHashFile = func(fn handleFunc) handleFunc {
+func withHashFile(fn handleFunc) handleFunc {
 	return func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
 		id, ifPath := splitSharePath(r)
-		link, err := d.store.Share.GetByHash(id)
-		if err != nil {
-			return errToStatus(err), err
-		}
-
-		status, err := authenticateShareRequest(r, link)
-		if status != 0 || err != nil {
-			return status, err
-		}
-
-		user, err := d.store.Users.Get(d.server.Root, link.UserID)
-		if err != nil {
-			return errToStatus(err), err
-		}
-
-		d.user = user
-		d.skipUserDirBaseRules = true
-
-		file, err := files.NewFileInfo(&files.FileOptions{
-			Fs:         d.user.Fs,
-			Path:       link.Path,
-			Modify:     d.user.Perm.Modify,
-			Expand:     false,
-			ReadHeader: d.server.TypeDetectionByHeader,
-			Checker:    d,
-			Token:      link.Token,
-		})
-		if err != nil {
-			return errToStatus(err), err
-		}
-
-		// share base path
-		basePath := link.Path
-
-		// file relative path
-		filePath := ""
-
-		if file.IsDir {
-			filePath = ifPath
-		}
-
-		// set fs root to the shared file/folder
-		d.user.Fs = afero.NewBasePathFs(d.user.Fs, basePath)
-
-		file, err = files.NewFileInfo(&files.FileOptions{
-			Fs:         d.user.Fs,
-			Path:       filePath,
-			Modify:     false,
-			Expand:     true,
-			ReadHeader: d.server.TypeDetectionByHeader,
-			Checker:    d,
-			Token:      link.Token,
-			Content:    true,
-		})
-		if err != nil {
-			return errToStatus(err), err
-		}
-
-		d.raw = &catalogedFile{
-			File:             file,
-			ShareHash:        link.Hash,
-			SharePath:        link.Path,
-			ShareDescription: link.Description,
-			CatalogURL:       link.CatalogURL,
-			AssetMappings:    link.AssetMappings,
-			STAC:             link.STAC,
-			ShareExpire:      link.Expire,
-		}
-
-		return fn(w, r, d)
+		return serveShareFile(w, r, d, id, ifPath, fn)
 	}
+}
+
+func serveShareFile(w http.ResponseWriter, r *http.Request, d *data, id, ifPath string, fn handleFunc) (int, error) {
+	link, err := d.store.Share.GetByHash(id)
+	if err != nil {
+		return errToStatus(err), err
+	}
+
+	status, err := authenticateShareRequest(r, link)
+	if status != 0 || err != nil {
+		return status, err
+	}
+
+	user, err := d.store.Users.Get(d.server.Root, link.UserID)
+	if err != nil {
+		return errToStatus(err), err
+	}
+
+	d.user = user
+	d.skipUserDirBaseRules = true
+
+	file, err := files.NewFileInfo(&files.FileOptions{
+		Fs:         d.user.Fs,
+		Path:       link.Path,
+		Modify:     d.user.Perm.Modify,
+		Expand:     false,
+		ReadHeader: d.server.TypeDetectionByHeader,
+		Checker:    d,
+		Token:      link.Token,
+	})
+	if err != nil {
+		return errToStatus(err), err
+	}
+
+	// share base path
+	basePath := link.Path
+
+	// file relative path
+	filePath := ""
+
+	if file.IsDir {
+		filePath = ifPath
+	}
+
+	// set fs root to the shared file/folder
+	d.user.Fs = afero.NewBasePathFs(d.user.Fs, basePath)
+
+	file, err = files.NewFileInfo(&files.FileOptions{
+		Fs:         d.user.Fs,
+		Path:       filePath,
+		Modify:     false,
+		Expand:     true,
+		ReadHeader: d.server.TypeDetectionByHeader,
+		Checker:    d,
+		Token:      link.Token,
+		Content:    true,
+	})
+	if err != nil {
+		return errToStatus(err), err
+	}
+
+	d.raw = &catalogedFile{
+		File:             file,
+		ShareHash:        link.Hash,
+		SharePath:        link.Path,
+		ShareDescription: link.Description,
+		CatalogURL:       link.CatalogURL,
+		AssetMappings:    link.AssetMappings,
+		STAC:             link.STAC,
+		ShareExpire:      link.Expire,
+	}
+
+	return fn(w, r, d)
 }
 
 func newPublicShareHandler(server *settings.Server) handleFunc {

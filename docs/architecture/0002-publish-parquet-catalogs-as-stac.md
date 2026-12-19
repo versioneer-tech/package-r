@@ -34,9 +34,13 @@ to the deployment, so the source Parquet catalog can stay independent of it.
 A share stores the path to its catalog. packageR finds matching assets and
 creates their public URLs.
 
-packageR checks every asset in each candidate row. A row matches a catalog
-path when an internal asset is at or below that path. The full catalog endpoint
-includes all rows that contain an asset `href`.
+DuckDB filters rows by Collection and Item ID for Item requests. Item list
+queries apply page limits before packageR renders Items. Collection summaries
+read only the columns needed for extent and licensing and link to the Item
+list. Each of these queries selects rows with an asset `href`.
+
+A row matches a storage path when an internal asset is at or below that path.
+packageR checks the assets in each candidate row for this path filter.
 
 packageR resolves and rewrites an asset in this order:
 
@@ -71,11 +75,11 @@ path.
 For each returned row, packageR supplies or normalizes required STAC Item
 fields. It moves flattened metadata into `properties`, supplies
 `stac_version`, normalizes geometry and bounding boxes when possible, and adds
-links. The catalog root returns a STAC `Collection` as `application/json`.
-A path with one match returns a STAC `Feature`; zero or multiple matches return
-a STAC `FeatureCollection`. Path responses use `application/geo+json`.
-Item links select a row by ID, so external-only Items and shared asset
-directories remain navigable.
+links. The catalog root returns a STAC `Collection` for a single Collection
+or a STAC `Catalog` that links to several Collections. Rows can share a Parquet
+file while keeping separate Collection and Item identities. The
+[HTTP API guide](../reference-guides/http-api.md#public-catalogs) defines
+the paths, response shapes, and rules for missing Collection IDs.
 
 The catalog file must be inside the share. packageR checks the file through the
 scoped rclone VFS and gives DuckDB a short-lived signed read URL. DuckDB uses
@@ -115,8 +119,8 @@ optional password, optional asset mappings, and optional STAC rendering
 metadata. Catalogs can use relative, HTTP(S), or S3 asset URLs. External asset
 URLs remain external.
 
-A catalog can use any asset key. DuckDB reads rows before packageR filters
-them by path.
+A catalog can use any asset key. A storage-path preview still reads candidate
+rows so packageR can apply the asset mappings and match the path.
 
 Mappings apply only to the share that contains them. Use a `from` prefix that
 matches only the intended files and a `to` path relative to the share root.

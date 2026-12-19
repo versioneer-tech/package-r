@@ -188,13 +188,14 @@ add the share to the same database, then start it again:
 ./package-r
 ```
 
-In another terminal, follow the Collection's Item link and download its asset:
+In another terminal, follow the Collection's `items` link and download the
+first Item's asset:
 
 ```bash
 base_url=http://127.0.0.1:8888
-item_url=$(curl -fsS "$base_url/api/public/catalog/catalog-example" | \
-  jq -r '.links[] | select(.rel == "item") | .href')
-asset_url=$(curl -fsS "$item_url" | jq -r '.assets.data.href')
+items_url=$(curl -fsS "$base_url/api/public/catalog/catalog-example" | \
+  jq -r '.links[] | select(.rel == "items") | .href')
+asset_url=$(curl -fsS "$items_url" | jq -r '.features[0].assets.data.href')
 curl -fL "$asset_url"
 ```
 

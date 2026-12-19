@@ -197,7 +197,12 @@ or the entries below a package path:
 
 ```text
 /api/public/catalog/{hash}
-/api/public/catalog/{hash}?item={id}
+/api/public/catalog/{hash}/items
+/api/public/catalog/{hash}/items/{itemId}
+/api/public/catalog/{hash}/collections
+/api/public/catalog/{hash}/collections/{collectionId}
+/api/public/catalog/{hash}/collections/{collectionId}/items
+/api/public/catalog/{hash}/collections/{collectionId}/items/{itemId}
 /api/public/catalog/{hash}/{path}
 ```
 
@@ -208,15 +213,34 @@ configured share password.
 
 | Request | Response | Media type |
 | --- | --- | --- |
-| Catalog root | STAC `Collection` with links to its Items | `application/json` |
-| `item` query with a unique Item id | STAC `Feature`; an unknown id returns `404` | `application/geo+json` |
+| Catalog root with one Collection | STAC `Collection` with an `items` link | `application/json` |
+| Catalog root with multiple Collections | STAC `Catalog` with `child` links and a `data` link to the Collection index | `application/json` |
+| Collection index | Object with a `collections` array and `links` | `application/json` |
+| Collection URL | STAC `Collection` with an `items` link and a link back to the root | `application/json` |
+| `items` list | STAC `FeatureCollection`, even for zero or one Item | `application/geo+json` |
+| Item URL | One STAC `Feature`, or `404` for an unknown Item | `application/geo+json` |
 | Path with one matching row | STAC `Feature` | `application/geo+json` |
 | Path with zero or multiple matching rows | STAC `FeatureCollection` | `application/geo+json` |
+
+The Collection index and Collection-scoped paths are available for shares with
+multiple Collections. An Item list accepts a positive integer `limit` (default
+100, maximum 1000) and a nonnegative `offset`. Follow `next` to read another
+page. Collections summarize extent and licensing and link to pages without
+embedding an Item link for each row. These endpoints publish linked STAC
+objects without advertising STAC API Features conformance.
+
+Each Item can also be requested at the share root with `?item={id}`. This
+returns `409` if the ID occurs in multiple Collections. Encode each identifier
+as a URL path segment or query value as appropriate. Follow the published
+links for identifiers equal to `.` or `..` or beginning with `~`, which use
+an extra `~` in the path. Catalog URLs reserve the
+`items` and `collections` route shapes above. For an asset folder that would
+otherwise match one of those shapes, include a trailing slash.
 
 The Parquet catalog does not need full STAC GeoParquet compliance. Each row
 must contain:
 
-1. A nonempty string `id`, unique within the catalog
+1. A nonempty string `id`, unique within the published Collection
 2. `assets` as a JSON object whose entries contain `href`
 3. An RFC 3339 `datetime`, or both `start_datetime` and `end_datetime` in time
    order, either flattened or in `properties`. Range-only Items receive
@@ -230,11 +254,12 @@ packageR moves flattened Item metadata into `properties`, supplies the STAC
 version and required empty link arrays, and derives missing geometry from
 `bbox` when possible.
 
-Each Item names its share in `collection` and links to that Collection. A
-source collection value stays in `properties.collection`. Item self links use
-the `item` query, so Items with external assets or a shared asset directory
-remain individually accessible. URL-encode the id when you build a query.
-Path requests select rows by their local assets.
+packageR uses the row's `collection` column when present. Rows without a
+Collection ID use the share name. If that ID is already in use, packageR adds
+an `-unassigned` suffix and a number if needed. Each Item links back to its
+published Collection. A source collection value also stays in
+`properties.collection`. Item URLs also work for Items with external assets or
+a shared asset directory. Path requests select rows by their local assets.
 
 packageR checks all assets when it selects rows. Matching `href` values become
 public share URLs that redirect to presigned object URLs. Other absolute URLs

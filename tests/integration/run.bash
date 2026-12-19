@@ -14,6 +14,7 @@ readonly SHARE_NAME=vienna-s2l2a-26
 readonly SHARE_PASSWORD=my-password
 readonly DATASET=vienna-s2l2a-26
 readonly ENHANCED_DATASET=vienna-s2l2a-26-enhanced
+readonly PARCEL_DATASET=vienna-parcels
 readonly ITEM_ID=S2B_T33UXP_20260218T100524_L2A
 readonly CATALOG_PATH="${DATASET}/${DATASET}.parquet"
 readonly STAC_S3_ENDPOINT=https://example.lab.platform.acme.com
@@ -185,6 +186,11 @@ if [[ ! -f "${FIXTURE_DIR}/${CATALOG_PATH}" || \
   exit 1
 fi
 
+if [[ ! -f "${FIXTURE_DIR}/${PARCEL_DATASET}/catalog.parquet" ]]; then
+  printf '%s\n' 'Vienna parcel fixture is missing. Run scripts/download_vienna_parcels.py with the locked test group.' >&2
+  exit 1
+fi
+
 python3 - "${FIXTURE_DIR}/${CATALOG_PATH}" <<'PY'
 import sys
 from urllib.parse import urlsplit
@@ -203,7 +209,13 @@ PY
 
 tmp_dir="$(mktemp -d)"
 mkdir -p "${tmp_dir}/home" "${tmp_dir}/rclone/${BUCKET}"
-cp -R "${FIXTURE_DIR}/." "${tmp_dir}/rclone/${BUCKET}/"
+(
+  shopt -s dotglob
+  for fixture in "${FIXTURE_DIR}/"*; do
+    [[ "${fixture##*/}" != landsat-c2-l2-2023-06 ]] || continue
+    cp -R "${fixture}" "${tmp_dir}/rclone/${BUCKET}/"
+  done
+)
 mkdir -p "${tmp_dir}/rclone/${BUCKET}/${DATASET}/mapped-assets/${ITEM_ID}"
 cp -R "${FIXTURE_DIR}/${DATASET}/${ITEM_ID}/." \
   "${tmp_dir}/rclone/${BUCKET}/${DATASET}/mapped-assets/${ITEM_ID}/"
@@ -212,6 +224,7 @@ import shutil
 import sys
 from pathlib import Path
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 import stac_geoparquet.arrow
 
@@ -221,6 +234,12 @@ from fixture_metadata import normalize_item
 source_root, storage_root = map(Path, sys.argv[1:])
 source_catalog = source_root / (source_root.name + ".parquet")
 catalog = pq.read_table(source_catalog)
+grouped = catalog.take([0, 1, 2, 0])
+group_ids = pa.array(["observations", "observations", "review", "review"])
+if "collection" in grouped.column_names:
+    grouped = grouped.drop(["collection"])
+grouped = grouped.append_column("collection", group_ids)
+pq.write_table(grouped, storage_root / source_root.name / "grouped.parquet")
 public_root = storage_root / "public"
 enhanced_root = storage_root / "enhanced"
 shutil.copytree(
@@ -295,6 +314,14 @@ env -i "${common_env[@]}" "${tmp_dir}/package-r" shares add \
   --catalog-name="${DATASET}.parquet" \
   --asset-mappings="${ASSET_MAPPINGS}" \
   >>"${tmp_dir}/init.log" 2>&1
+env -i "${common_env[@]}" "${tmp_dir}/package-r" shares add \
+  admin vienna-collections "/${BUCKET}/${DATASET}" \
+  --catalog-name=grouped.parquet \
+  >>"${tmp_dir}/init.log" 2>&1
+env -i "${common_env[@]}" "${tmp_dir}/package-r" shares add \
+  admin "${PARCEL_DATASET}" "/${BUCKET}/${PARCEL_DATASET}" \
+  --catalog-name=catalog.parquet \
+  >>"${tmp_dir}/init.log" 2>&1
 public_stac_metadata="$(python3 -c '
 import json, sys
 print(json.dumps({"title": "Vienna Sentinel-2 scenes", "s3": {"endpointUrl": sys.argv[1], "bucket": "public", "region": "eu-central-1"}}))
@@ -339,6 +366,11 @@ env -i "${common_env[@]}" \
 package_r_pid=$!
 wait_for_http "${package_r_url}/health" "packageR" "${tmp_dir}/package-r.log" "${package_r_pid}" 200
 
+log "Checking the Vienna parcel catalog and annual Collections"
+python3 "${INTEGRATION_DIR}/check_vienna_parcels.py" \
+  "${package_r_url}/api/public/catalog/${PARCEL_DATASET}" \
+  "${FIXTURE_DIR}/${PARCEL_DATASET}/catalog.parquet"
+
 token="$(curl_test -fsS -X POST -H 'X-Username: admin' "${package_r_url}/api/login")"
 auth_header="X-Auth: ${token}"
 share_password_header="X-SHARE-PASSWORD: ${SHARE_PASSWORD}"
@@ -359,7 +391,7 @@ curl_test -fsS -H "${auth_header}" "${package_r_url}/api/shares" |
   python3 -c '
 import json, sys
 shares = {share["hash"]: share for share in json.load(sys.stdin)}
-assert set(shares) == {sys.argv[1], "public", "enhanced", "oidc"}
+assert set(shares) == {sys.argv[1], sys.argv[2], "vienna-collections", "public", "enhanced", "oidc"}
 share = shares[sys.argv[1]]
 assert share["url"] == "/share/" + sys.argv[1] + "/"
 assert share["source"] == "/"
@@ -370,7 +402,7 @@ assert "passwordHash" not in share and "token" not in share
 assert shares["public"]["passwordProtected"] is False
 assert all(shares[name]["passwordProtected"] for name in ("enhanced", "oidc"))
 assert shares["enhanced"]["path"] == "/my-bucket/enhanced"
-' "${SHARE_NAME}"
+' "${SHARE_NAME}" "${PARCEL_DATASET}"
 share_management_status="$(curl_test -sS -o /dev/null -w '%{http_code}' -X POST \
   -H "${auth_header}" "${package_r_url}/api/shares")"
 if [[ "${share_management_status}" != "404" ]]; then
@@ -540,26 +572,53 @@ stac-check "${catalog_url}" \
   --links \
   --no-assets-urls \
   --header X-SHARE-PASSWORD "${SHARE_PASSWORD}"
-item_url="$(python3 -c '
+items_url="$(python3 -c '
 import json, sys
-from urllib.parse import parse_qs, urlsplit
 value = json.load(open(sys.argv[1], encoding="utf-8"))
 assert value["type"] == "Collection" and value["id"] == sys.argv[2]
 assert value["stac_version"] == "1.1.0" and value["extent"]
 assert not value.get("stac_extensions")
 assert "auth:schemes" not in value and "storage:schemes" not in value
-assert len(value["links"]) == 6
 self_links = [link for link in value["links"] if link["rel"] == "self"]
-assert len(self_links) == 1 and self_links[0]["href"] == sys.argv[4]
-items = [link for link in value["links"] if link["rel"] == "item"]
-assert len(items) == 3
-print(next(link["href"] for link in items if parse_qs(urlsplit(link["href"]).query).get("item") == [sys.argv[3]]))
-' "${tmp_dir}/catalog.json" "${SHARE_NAME}" "${ITEM_ID}" "${catalog_url}")"
+assert len(self_links) == 1 and self_links[0]["href"] == sys.argv[3]
+assert not any(link["rel"] == "item" for link in value["links"])
+items = [link["href"] for link in value["links"] if link["rel"] == "items"]
+assert items == [sys.argv[3] + "/items"]
+print(items[0])
+' "${tmp_dir}/catalog.json" "${SHARE_NAME}" "${catalog_url}")"
+items_auth_status="$(curl_test -sS -o /dev/null -w '%{http_code}' "${items_url}")"
+[[ "${items_auth_status}" == "401" ]]
+curl_test -fsS -H "${share_password_header}" "${items_url}?limit=2" >"${tmp_dir}/first-items.json"
+next_items_url="$(python3 -c '
+import json, sys
+page = json.load(sys.stdin)
+assert page["type"] == "FeatureCollection" and len(page["features"]) == 2 and page["numberMatched"] == 3
+print(next(link["href"] for link in page["links"] if link["rel"] == "next"))
+' <"${tmp_dir}/first-items.json")"
+curl_test -fsS -H "${share_password_header}" "${next_items_url}" >"${tmp_dir}/last-items.json"
+item_url="$(python3 - "${tmp_dir}" "${ITEM_ID}" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+directory = Path(sys.argv[1])
+first, last = (json.loads((directory / f"{name}-items.json").read_text()) for name in ("first", "last"))
+assert len(last["features"]) == 1 and last["numberMatched"] == 3
+assert not any(link["rel"] == "next" for link in last["links"])
+items = first["features"] + last["features"]
+ids = [item["id"] for item in items]
+assert ids == sorted(set(ids))
+item = next(item for item in items if item["id"] == sys.argv[2])
+print(next(link["href"] for link in item["links"] if link["rel"] == "self"))
+PY
+)"
 item_content_type="$(curl_test -fsS -H "${share_password_header}" \
   --write-out '%{content_type}' \
   "${item_url}" \
   --output "${tmp_dir}/item.json")"
 [[ "${item_content_type}" == application/geo+json* ]]
+curl_test -fsS -H "${share_password_header}" "${catalog_url}?item=${ITEM_ID}" |
+  cmp -s "${tmp_dir}/item.json" -
 stac-check "${item_url}" \
   --links \
   --no-assets-urls \
@@ -579,7 +638,7 @@ assert "auth:schemes" not in properties and "storage:schemes" not in properties
 assert all("auth:refs" not in link for link in value["links"])
 assert all("auth:refs" not in asset and "alternate" not in asset for asset in value["assets"].values())
 assert value["collection"] == sys.argv[5]
-assert len(value["links"]) == 4 and value["links"][0]["href"] == sys.argv[3]
+assert len(value["links"]) == 3 and value["links"][0]["href"] == sys.argv[3]
 assert value["links"][1]["rel"] == "collection"
 assert value["links"][1]["href"] == sys.argv[4] + "/api/public/catalog/" + sys.argv[5]
 share_url = sys.argv[4] + "/api/public/share/" + sys.argv[5] + "/"
@@ -593,6 +652,48 @@ fetch_and_compare "${catalog_asset_url}" "${overview}" "${tmp_dir}/catalog-overv
 mapped_item_url="${catalog_url}/mapped-assets/${ITEM_ID}/overview.tif"
 curl_test -fsS -H "${share_password_header}" "${mapped_item_url}" |
   python3 -c 'import json, sys; value = json.load(sys.stdin); assert value["type"] == "Feature" and value["id"] == sys.argv[1]' "${ITEM_ID}"
+
+log "Browsing multiple Collections in one Vienna export"
+python3 - "${package_r_url}/api/public/catalog/vienna-collections" <<'PY'
+import json
+import sys
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import urlopen
+
+def get(url):
+    with urlopen(url, timeout=10) as response:
+        return json.load(response)
+
+def href(document, rel):
+    return next(link["href"] for link in document["links"] if link["rel"] == rel)
+
+root_url = sys.argv[1]
+root = get(root_url)
+assert root["type"] == "Catalog"
+index = get(href(root, "data"))
+assert {collection["id"] for collection in index["collections"]} == {"observations", "review"}
+indexed = {href(collection, "self") for collection in index["collections"]}
+assert indexed == {link["href"] for link in root["links"] if link["rel"] == "child"}
+ids = []
+for collection_url in sorted(indexed):
+    collection = get(collection_url)
+    assert href(collection, "parent") == root_url
+    features = get(href(collection, "items"))["features"]
+    assert len(features) == 2
+    assert all(feature["collection"] == collection["id"] for feature in features)
+    for feature in features:
+        item = get(href(feature, "self"))
+        assert item == feature and href(item, "collection") == collection_url
+    ids.append({feature["id"] for feature in features})
+duplicate, = ids[0] & ids[1]
+try:
+    get(root_url + "?" + urlencode({"item": duplicate}))
+except HTTPError as error:
+    assert error.code == 409
+else:
+    raise AssertionError("ambiguous Item lookup returned an Item")
+PY
 
 log "Checking S3 and OIDC metadata on CLI-created shares"
 for export_name in public enhanced oidc; do
@@ -610,17 +711,15 @@ for export_name in public enhanced oidc; do
   export_catalog_url="${package_r_url}/api/public/catalog/${export_name}"
   curl_test -fsS "${export_headers[@]}" "${export_catalog_url}" >"${tmp_dir}/${export_name}-collection.json"
   stac-check "${export_catalog_url}" --links --no-assets-urls "${validator_headers[@]}"
-  mapfile -t export_item_urls < <(python3 - "${tmp_dir}/${export_name}-collection.json" <<'PYTHON'
-import json
-import sys
-
-with open(sys.argv[1], encoding="utf-8") as source:
-    collection = json.load(source)
-for link in collection["links"]:
-    if link["rel"] == "item":
-        print(link["href"])
-PYTHON
-  )
+  export_items_url="$(python3 -c 'import json, sys; print(next(link["href"] for link in json.load(sys.stdin)["links"] if link["rel"] == "items"))' \
+    <"${tmp_dir}/${export_name}-collection.json")"
+  curl_test -fsS "${export_headers[@]}" "${export_items_url}" >"${tmp_dir}/${export_name}-items.json"
+  mapfile -t export_item_urls < <(python3 -c '
+import json, sys
+for item in json.load(sys.stdin)["features"]:
+    print(next(link["href"] for link in item["links"] if link["rel"] == "self"))
+' <"${tmp_dir}/${export_name}-items.json")
+  [[ "${#export_item_urls[@]}" == "3" ]]
   for index in "${!export_item_urls[@]}"; do
     export_item_url="${export_item_urls[${index}]}"
     curl_test -fsS "${export_headers[@]}" "${export_item_url}" >"${tmp_dir}/${export_name}-item-$((index + 1)).json"
@@ -704,7 +803,6 @@ import hashlib
 import json
 import sys
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
 
 captured = Path(sys.argv[1])
 examples = Path(sys.argv[2]) / "docs/examples/stac"
@@ -715,12 +813,11 @@ for name in ("public", "enhanced"):
     expected = {path.name: json.loads(path.read_text(encoding="utf-8"))
                 for path in (examples / name).glob("*.json")}
     collection = captured / f"{name}-collection.json"
-    links = json.loads(collection.read_text(encoding="utf-8"))["links"]
-    items = [link for link in links if link["rel"] == "item"]
+    items = json.loads((captured / f"{name}-items.json").read_text(encoding="utf-8"))["features"]
     assert len(items) == 3, name
     sources = [(collection, "collection.json")]
-    sources.extend((captured / f"{name}-item-{index}.json", parse_qs(urlsplit(link["href"]).query)["item"][0] + ".json")
-                   for index, link in enumerate(items, start=1))
+    sources.extend((captured / f"{name}-item-{index}.json", item["id"] + ".json")
+                   for index, item in enumerate(items, start=1))
     assert {filename for _, filename in sources} == set(expected), name
     for source, filename in sources:
         content = source.read_text(encoding="utf-8")

@@ -6,14 +6,14 @@ import os
 from pathlib import Path
 
 SENTINEL_LICENSE = "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice"
-BOUNDARY_LICENSE = "https://creativecommons.org/licenses/by/4.0/"
 
 
 def prune_source_metadata(item: dict):
     # Full-tile statistics and processing records do not describe the crop.
     properties = item["properties"]
+    assets = item["assets"]
     retained = {"datetime", "start_datetime", "end_datetime", "platform", "constellation", "instruments"}
-    if set(item["assets"]) == {"rgb"} and "processing:lineage" in properties:
+    if set(assets) == {"rgb"} and "processing:lineage" in properties:
         retained.update({"processing:lineage", "processing:software", "renders"})
     item["properties"] = {
         key: value for key, value in properties.items()
@@ -23,10 +23,22 @@ def prune_source_metadata(item: dict):
         "license": "other",
         "description": "Contains modified Copernicus Sentinel data 2026.",
     })
+    for asset in assets.values():
+        asset.pop("license", None)
+    if "vienna_boundary" in assets:
+        assets["vienna_boundary"]["description"] = "City of Vienna Open Government Data."
+        item["properties"]["description"] += (
+            "\n\nThe Vienna administrative boundary is provided by the City of Vienna. "
+            "[Data source](https://data.wien.gv.at/daten/geo), "
+            "[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)."
+        )
     item.pop("collection", None)
-    item["links"] = [{"rel": "license", "href": SENTINEL_LICENSE, "type": "application/pdf"}]
-    if "vienna_boundary" in item["assets"]:
-        item["links"].append({"rel": "license", "href": BOUNDARY_LICENSE, "type": "text/html"})
+    item["links"] = [{
+        "rel": "license",
+        "href": SENTINEL_LICENSE,
+        "type": "application/pdf",
+        "title": "Legal notice on the use of Copernicus Sentinel Data and Service Information",
+    }]
     item["stac_extensions"] = [
         "https://stac-extensions.github.io/" + name + "/" + version + "/schema.json"
         for name, version in (("eo", "v1.1.0"), ("file", "v2.1.0"),
@@ -91,7 +103,6 @@ def normalize_item(item: dict, root: Path):
         if path.suffix != ".tif":
             if name == "vienna_boundary":
                 asset["proj:code"] = "EPSG:4326"
-                asset["license"] = "CC-BY-4.0"
             elif name in {"granule_metadata", "tileinfo_metadata", "product_metadata"}:
                 asset["description"] = "Upstream metadata for the full source tile or product, before the Vienna crop."
             continue

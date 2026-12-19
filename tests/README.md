@@ -85,6 +85,33 @@ This command uses only local fixture files and writes `<scene-id>/rgb.tif`.
 The [STAC examples](../docs/examples/stac/index.md) describe the rendering and
 masking. The source fixture keeps the upstream overview for the local browser demo.
 
+#### Vienna field parcels
+
+`tests/data/vienna-parcels/catalog.parquet` contains one STAC Item per parcel
+and one Collection per edition from `2015` through `2026`. It uses the same
+saved Vienna boundary as the Sentinel-2 fixture. Parcels that cross the boundary
+are clipped to it. Each Item keeps its source ID, crop attributes, and original
+area in `ftw:source_area`. Its STAC time interval describes the edition year.
+
+To regenerate the fixture from the repository root:
+
+```bash
+uv run --locked --only-group test python scripts/download_vienna_parcels.py
+```
+
+The script uses HTTP range reads and GeoParquet bounding-box statistics to
+skip row groups outside Vienna. It reads each edition's CRS from its metadata
+and reprojects the selected parcels to longitude and latitude before clipping.
+It reports per-edition parcel counts and transferred bytes. Regeneration needs
+access to Source Cooperative.
+
+The source is [FTW's Austria field boundaries][ftw-austria] under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit Agrarmarkt
+Austria, the European Commission Joint Research Centre's EuroCropsV2 for
+2015–2017, and City of Vienna Open Government Data for the boundary.
+
+[ftw-austria]: https://source.coop/ftw/harmonized-field-data/at
+
 ### API integration tests
 
 `make test-integration` starts rclone S3 and packageR on loopback addresses.
@@ -104,6 +131,9 @@ It checks:
   storage paths and return the expected file bytes
 - catalog routes return valid STAC Collections and Items with mapped assets,
   Storage, Alternate Assets, and authentication metadata where configured
+- the parcel catalog publishes all twelve annual Collections, paginates Items
+  by year, and supports range reads of the shared GeoParquet asset. The fixture
+  check verifies that parcel geometries stay inside Vienna
 - metrics omit object paths
 - generated homes permit access to the owner's files and deny sibling homes
 
@@ -183,3 +213,30 @@ delays, first 25–50 ms, then 50–100 ms, and at most 100–200 ms.
 Each workload must finish within 31 seconds without failed requests. The
 output reports latency, retries, and maximum active requests. The full run
 takes about two minutes.
+
+### STAC catalog benchmark
+
+Run `make performance-catalog` on an idle Linux host with Go, Docker using
+cgroup v2, and the pinned rclone binary in `tools/bin/`. The command builds a
+development binary. On first run, the benchmark downloads and verifies the
+300,000-row Landsat STAC GeoParquet partition at
+`tests/data/landsat-c2-l2-2023-06/catalog.parquet`.
+Later runs reuse the checksum-verified file. The file stays outside Git
+tracking. Source Cooperative mirrored the partition from Microsoft Planetary
+Computer.
+[Dataset source](https://source.coop/cholmes/stac-geoparquet-public)
+
+The test starts packageR and rclone S3 on loopback. Each container has a
+4 GiB hard memory limit and zero swap. It verifies an HTTP range read of the
+Parquet footer and measures the share Collection, one Item, and the first,
+next, and last Item pages. It reports response sizes, request and JSON decode
+times, memory peaks, and OOM kills. It leaves scene asset URLs untouched.
+
+To test an existing binary and enforce a one-second Item budget on your host,
+run this command from the repository root:
+
+```bash
+python3 tests/performance/catalog.py --binary /path/to/package-r --max-item-seconds 1
+```
+
+See `--help` for the sample count and request timeout options.

@@ -69,6 +69,10 @@ test-race: ## Check shared HTTP, storage, authentication, and telemetry code for
 performance: ## Run the timed public presign workloads on an idle host
 	$Q CGO_ENABLED=1 $(go) test -tags loadtest ./http -run '^TestPublicSharePresignConcurrentHierarchy$$' -count=1 -v
 
+.PHONY: performance-catalog
+performance-catalog: ## Benchmark STAC Collection, Item, and Item page endpoints
+	$Q python3 tests/performance/catalog.py
+
 .PHONY: test-tooling
 test-tooling: ## Check CI selection, secret scan boundaries, and release security gates
 	$Q uv run --locked --only-group tools python -m unittest discover -s scripts/tests -v

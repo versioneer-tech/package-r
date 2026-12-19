@@ -8,8 +8,20 @@ import (
 
 	"github.com/spf13/afero"
 
+	"github.com/versioneer-tech/package-r/catalog"
 	"github.com/versioneer-tech/package-r/users"
 )
+
+func TestCatalogRouteDecodesIdentifiersAsSegments(t *testing.T) {
+	view, collectionID, itemID := catalogRoute("collections/~~source%2Fwest/items/~..")
+	if view != catalog.Items || collectionID != "~source/west" || itemID != ".." {
+		t.Fatalf("unexpected route: %v, %q, %q", view, collectionID, itemID)
+	}
+	view, _, _ = catalogRoute("items/scene/")
+	if view != catalog.AssetPath {
+		t.Fatalf("expected a folder preview, got %v", view)
+	}
+}
 
 func TestRemoteCatalogURLDoesNotOutliveShare(t *testing.T) {
 	memoryFS := afero.NewMemMapFs()

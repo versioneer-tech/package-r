@@ -66,11 +66,11 @@ func TestCollectionFromItems(t *testing.T) {
 	if !reflect.DeepEqual(decoded.Extent.Spatial.BBox, [][]float64{{16.1, 48.1, 16.6, 48.4}}) {
 		t.Fatalf("unexpected spatial extent: %#v", decoded.Extent.Spatial.BBox)
 	}
-	if len(decoded.Links) != 2 || decoded.Links[1]["rel"] != "item" {
-		t.Fatalf("expected self and item links, got %#v", decoded.Links)
+	if len(decoded.Links) != 1 || decoded.Links[0]["rel"] != "self" {
+		t.Fatalf("expected a self link without per-Item links, got %#v", decoded.Links)
 	}
-	if collection["title"] != "Vienna scenes" || decoded.Links[1]["title"] != "Vienna crop" {
-		t.Fatalf("expected Collection and Item display titles: %s", encoded)
+	if collection["title"] != "Vienna scenes" {
+		t.Fatalf("incorrect Collection display title: %s", encoded)
 	}
 }
 
@@ -96,7 +96,7 @@ func TestCatalogPreservesLicensing(t *testing.T) {
 		"id": "one", "properties": map[string]interface{}{"license": "CC-BY-4.0"},
 		"links": []map[string]interface{}{licenseLink, {"rel": "self", "href": "https://source.example/one"}},
 	}
-	addItemLinks(item, &QueryOptions{CatalogEndpoint: "https://package.example/catalog/share", CollectionID: "share"})
+	addItemLinks(item, "share", "https://package.example/catalog/share", nil)
 	if got := itemLinks(item); len(got) != 3 || !reflect.DeepEqual(got[2], licenseLink) {
 		t.Fatalf("Item lost its license link: %#v", got)
 	}
@@ -109,7 +109,7 @@ func TestCatalogPreservesLicensing(t *testing.T) {
 		t.Fatalf("Collection lost its shared license: %#v", collection["license"])
 	}
 	links := itemLinks(collection)
-	if len(links) != 4 || !reflect.DeepEqual(links[3], licenseLink) {
+	if len(links) != 2 || !reflect.DeepEqual(links[1], licenseLink) {
 		t.Fatalf("Collection must retain one license link: %#v", links)
 	}
 	result["features"] = []map[string]interface{}{item, {"properties": map[string]interface{}{"license": "MIT"}}}

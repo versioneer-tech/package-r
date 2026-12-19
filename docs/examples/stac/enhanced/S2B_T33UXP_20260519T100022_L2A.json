@@ -121,7 +121,7 @@
       "auth:refs": [
         "oauth2-token"
       ],
-      "href": "https://example.lab.platform.acme.com/api/public/catalog/enhanced?item=S2B_T33UXP_20260519T100022_L2A",
+      "href": "https://example.lab.platform.acme.com/api/public/catalog/enhanced/items/S2B_T33UXP_20260519T100022_L2A",
       "rel": "self",
       "type": "application/geo+json"
     },

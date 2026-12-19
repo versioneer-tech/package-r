@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -24,13 +26,91 @@ const (
 
 var catalogQuerySlots = make(chan struct{}, 4)
 
-var catalogHandler = withHashFile(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
-	cf := d.raw.(*catalogedFile)
-	itemID := r.URL.Query().Get("item")
-	if r.URL.Query().Has("item") && itemID == "" {
-		return http.StatusBadRequest, nil
+func catalogHandler(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
+	shareID, filePath := splitSharePath(r)
+	options := catalog.QueryOptions{CollectionID: shareID}
+	parts := strings.SplitN(r.URL.EscapedPath(), "/", 2)
+	if len(parts) == 1 || parts[1] == "" {
+		options.View = catalog.Root
+	} else {
+		options.View, options.CollectionFilter, options.ItemID = catalogRoute(parts[1])
 	}
+	if options.View != catalog.AssetPath {
+		filePath = "/"
+	}
+	return serveShareFile(w, r, d, shareID, filePath, func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
+		query := r.URL.Query()
+		if query.Has("item") {
+			if options.ItemID != "" || query.Get("item") == "" ||
+				(options.View != catalog.Root && options.View != catalog.AssetPath) {
+				return http.StatusBadRequest, nil
+			}
+			options.ItemID = query.Get("item")
+		}
+		if options.View == catalog.Items && options.ItemID == "" && !catalogPage(query, &options) {
+			return http.StatusBadRequest, nil
+		}
+		return serveCatalog(w, r, d, &options)
+	})
+}
 
+func catalogRoute(escapedPath string) (view catalog.View, collectionID, itemID string) {
+	parts := strings.Split(escapedPath, "/")
+	for i, part := range parts {
+		decoded, err := url.PathUnescape(part)
+		if err != nil || decoded == "" {
+			return catalog.AssetPath, "", ""
+		}
+		parts[i] = decoded
+	}
+	switch parts[0] {
+	case "items":
+		if len(parts) == 1 {
+			return catalog.Items, "", ""
+		}
+		if len(parts) == 2 {
+			return catalog.Items, "", catalog.IDFromSegment(parts[1])
+		}
+	case "collections":
+		if len(parts) == 1 {
+			return catalog.Collections, "", ""
+		}
+		if len(parts) == 2 {
+			return catalog.Collection, catalog.IDFromSegment(parts[1]), ""
+		}
+		if parts[2] == "items" {
+			switch len(parts) {
+			case 3:
+				return catalog.Items, catalog.IDFromSegment(parts[1]), ""
+			case 4:
+				return catalog.Items, catalog.IDFromSegment(parts[1]), catalog.IDFromSegment(parts[3])
+			}
+		}
+	}
+	return catalog.AssetPath, "", ""
+}
+
+func catalogPage(query url.Values, options *catalog.QueryOptions) bool {
+	options.Limit = 100
+	if query.Has("limit") {
+		limit, err := strconv.Atoi(query.Get("limit"))
+		if err != nil || limit <= 0 {
+			return false
+		}
+		options.Limit = min(limit, 1000)
+	}
+	if query.Has("offset") {
+		offset, err := strconv.Atoi(query.Get("offset"))
+		if err != nil || offset < 0 {
+			return false
+		}
+		options.Offset = offset
+	}
+	return true
+}
+
+func serveCatalog(w http.ResponseWriter, r *http.Request, d *data, options *catalog.QueryOptions) (int, error) {
+	cf := d.raw.(*catalogedFile)
 	if cf.CatalogURL == "" {
 		return http.StatusNotFound, nil
 	}
@@ -52,45 +132,36 @@ var catalogHandler = withHashFile(func(w http.ResponseWriter, r *http.Request, d
 	}
 	defer release()
 
-	parts := strings.Split(r.URL.Path, "/")
-
-	if len(parts) < 1 {
-		return http.StatusBadRequest, nil
-	}
-
-	assetsURL := localRequestURL(r, d.server.BaseURL, "/api/public/share/"+parts[0])
-	catalogEndpoint := localRequestURL(r, d.server.BaseURL, "/api/public/catalog/"+parts[0])
-	assetMappings := make([]catalog.AssetMapping, 0, len(cf.AssetMappings))
+	options.CatalogURL = catalogURL
+	options.RequestPath = cf.File.Path
+	options.AssetsURL = localRequestURL(r, d.server.BaseURL, "/api/public/share/"+cf.ShareHash)
+	options.CatalogEndpoint = localRequestURL(r, d.server.BaseURL, "/api/public/catalog/"+cf.ShareHash)
+	options.CatalogPath = catalogPath
+	options.Description = cf.ShareDescription
+	options.SharePath = cf.SharePath
+	options.STAC = cf.STAC
+	options.AssetMappings = make([]catalog.AssetMapping, 0, len(cf.AssetMappings))
 	for _, mapping := range cf.AssetMappings {
-		assetMappings = append(assetMappings, catalog.AssetMapping{From: mapping.From, To: mapping.To})
+		options.AssetMappings = append(options.AssetMappings, catalog.AssetMapping{From: mapping.From, To: mapping.To})
 	}
-
-	result, err := catalog.QueryCatalogParquet(r.Context(), &catalog.QueryOptions{
-		CatalogURL:      catalogURL,
-		RequestPath:     cf.File.Path,
-		AssetsURL:       assetsURL,
-		CatalogEndpoint: catalogEndpoint,
-		CollectionID:    parts[0],
-		ItemID:          itemID,
-		SharePath:       cf.SharePath,
-		AssetMappings:   assetMappings,
-		STAC:            cf.STAC,
-	})
+	result, err := catalog.QueryCatalogParquet(r.Context(), options)
 	if err != nil {
-		if errors.Is(err, catalog.ErrItemNotFound) {
+		switch {
+		case errors.Is(err, catalog.ErrItemNotFound), errors.Is(err, catalog.ErrCollectionNotFound):
 			return http.StatusNotFound, nil
+		case errors.Is(err, catalog.ErrAmbiguousItem):
+			return http.StatusConflict, nil
+		default:
+			return http.StatusInternalServerError, err
 		}
-		return http.StatusInternalServerError, err
 	}
 
-	if itemID == "" && cf.File.IsDir && path.Clean(cf.File.Path) == "/" {
-		rootEndpoint := localRequestURL(r, d.server.BaseURL, "/api/public/catalog/"+parts[0])
-		result = catalog.CollectionFromItems(parts[0], rootEndpoint, cf.ShareDescription, result, cf.STAC, assetsURL, catalogPath)
+	if options.ItemID == "" && (options.View == catalog.Root || options.View == catalog.Collections || options.View == catalog.Collection) {
 		return renderJSONWithContentType(w, result, "application/json; charset=utf-8")
 	}
 
 	return renderJSONWithContentType(w, result, "application/geo+json; charset=utf-8")
-})
+}
 
 func catalogPathInShare(catalogURL, sharePath string) (string, error) {
 	if relative, ok := pathRelativeToShare(filepath.ToSlash(catalogURL), sharePath); ok {

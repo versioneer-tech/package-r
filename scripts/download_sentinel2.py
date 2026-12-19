@@ -258,7 +258,6 @@ def main():
                 "href": BOUNDARY_PATH.relative_to(OUTPUT_DIR).as_posix(),
                 "type": "application/geo+json",
                 "title": "Vienna administrative boundary",
-                "description": "City of Vienna Open Government Data, CC BY 4.0",
                 "roles": ["metadata"],
             }
 
