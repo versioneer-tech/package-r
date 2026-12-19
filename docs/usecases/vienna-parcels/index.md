@@ -1,46 +1,28 @@
 # Compare Vienna’s field maps
 
-How can a vineyard become four parcels and still cover the same area?
-Use packageR and STAC Browser to inspect one record. Then use the original
-GeoParquet shapes to measure the land, check a greenhouse against aerial
-photos and compare wheat on the same ground from 2015 to 2026.
+[Fields of the World](https://source.coop/ftw/harmonized-field-data/at)
+publishes agricultural parcel boundaries from several countries in a
+common format. We clipped the Austrian data to Vienna and combined the
+annual editions into one file so we can share individual records in
+packageR and measure parcels in Python.
 
-How can one calculation show a 37% fall and another a 48% rise over
-the same seven years? [Compare parcels with farms](#compare-farms-with-parcels).
-To try the greenhouse question with a colleague or an AI agent,
-[give them the maps in stages](#evaluate-an-answer-against-the-evidence).
+A vineyard in Döbling appears as one parcel on Vienna’s 2019 map and
+four on the 2020 map. Did its outer boundary move?
+
+[![The 2019 vineyard outline and the four 2020 parcel outlines occupy the same ground inside a dashed rectangle.](stac-browser.png)](stac-browser.png)
+
+*Both panels use the same 2022 aerial photo. The dashed line marks
+the 2019 bounding box. The solid lines follow the parcel boundaries
+in GeoParquet. Datenquelle: Stadt Wien - data.wien.gv.at.*
+
+All twelve maps from 2015 to 2026 fit in **one 15.7 MB GeoParquet file**.
+Each row describes one parcel and how a grower declared its use that year.
 
 ## Get started
 
-You can run the entire example on a laptop or a small cloud VM. Start with
-the 15.7 MB catalog included in the repository and get your first result in
-a few minutes. The Python analysis runs directly on the file. To explore
-it in a browser, you can run packageR, STAC Browser and local S3 on the
-same machine.
-
-Install Git and [uv](https://docs.astral.sh/uv/), then run the commands below.
-If you already have a packageR checkout, start from its root.
-
-```bash
-git clone https://github.com/versioneer-tech/package-r.git
-cd package-r
-```
-
-### Download the Vienna subset from Source Cooperative
-
-The repository includes the catalog used below. To build a fresh copy from the
-[Austrian GeoParquet files on Source Cooperative](https://source.coop/ftw/harmonized-field-data/at),
-run this command from the repository root. It reads about 172 MB of parcel
-data. The first run also downloads the locked Python dependencies.
-
-```bash
-uv run --locked --only-group test python scripts/download_vienna_parcels.py \
-  --output build/vienna-parcels/catalog.parquet
-```
-
-Use `build/vienna-parcels/catalog.parquet` in place of the repository copy
-in the examples. See [how the download works](#rebuild-the-vienna-subset)
-for the transfer size and a byte-for-byte comparison.
+Run the Python examples from the root of your packageR checkout with
+[uv](https://docs.astral.sh/uv/) installed. The checkout already contains
+the catalog. The first run installs the locked Python dependencies.
 
 ### Count vineyard parcels in two years
 
@@ -63,8 +45,10 @@ Try `WINTERWEICHWEIZEN` for common winter wheat. The file groups rows
 by year, so the reader can skip other editions. You only need the crop
 column for this count. To measure hectares, you need the parcel outlines.
 
-Continue with the browser walkthrough below, or go straight to
-[measuring the vineyard](#check-the-shape-before-you-measure-it) in Python.
+Continue with the [browser walkthrough](#open-the-parcel-catalog-in-packager)
+or [measure the vineyard](#check-the-shape-before-you-measure-it) in Python.
+You can also [compare parcels with farms](#compare-farms-with-parcels) or
+[try the greenhouse question with an analyst](#evaluate-an-answer-against-the-evidence).
 
 ## Open the parcel catalog in packageR
 
@@ -137,12 +121,6 @@ box as a polygon. STAC Browser draws it in blue. The GeoParquet file
 stores the parcel outline as well-known binary (WKB). Both shapes pass
 a polygon validity check. Only the outline measures the parcel.
 
-[![Aerial views show the 2019 vineyard outline on the left and the four 2020 parcel outlines on the right, within the same dashed STAC bounding box.](stac-browser.png)](stac-browser.png)
-
-*The dashed line is the 2019 bounding box shown in STAC Browser. The solid
-lines are the outlines from GeoParquet. Aerial photo from 2022.
-Datenquelle: Stadt Wien - data.wien.gv.at.*
-
 Download **Vienna parcel dataset** once. All Items link to the same file.
 
 To compare years, change the Collection and Item ID in the URL.
@@ -153,76 +131,105 @@ To compare years, change the Collection and Item ID in the URL.
 | Döbling | 2020 | `102449480.0`, `102449476.0`, `102449478.0`, `102449084.0` |
 | Simmering | 2023 | `113140060.0` |
 
-## Check the shape before you measure it
+## Load the parcels in Python
 
-Use the repository copy of the catalog or change the path to your
-download. The file we measured has this SHA-256 checksum.
+From the repository root, start `uv run --locked --only-group test python`
+and run the setup below. Then run any analysis block in the same session.
+You can also save the setup and one analysis in a script and pass its path
+after `python`.
 
-```text
-113617618d6eb43ff1bdc5c06ed8bd2b12cfcab87e5f427cc98f0e38357cba37
-```
-
-Run the Python blocks in order in the same session. From the repository
-root, start `uv run --locked --only-group test python`. You can also save
-the blocks in one script and pass its path after `python`.
+The setup checks the checksum of the bundled catalog. To analyse a
+[rebuilt catalog](#rebuild-the-vienna-subset), set `path` to that file.
+Record the checksum it prints with your results.
 
 ```python
+from functools import cache
+from hashlib import sha256
+from pathlib import Path
+
 import geopandas as gpd
-from shapely import Point, box
+
+reference = Path("tests/data/vienna-parcels/catalog.parquet")
+path = reference
+checksum = sha256(path.read_bytes()).hexdigest()
+print(f"SHA-256 {checksum}  {path}")
+if path.resolve() == reference.resolve():
+    expected = "113617618d6eb43ff1bdc5c06ed8bd2b12cfcab87e5f427cc98f0e38357cba37"
+    assert checksum == expected, "Check the version of the bundled catalog"
 
 source = gpd.read_parquet(
-    "tests/data/vienna-parcels/catalog.parquet",
+    path,
     columns=["collection", "id", "crop:name", "bbox", "geometry"],
 ).rename(columns={"collection": "year", "crop:name": "crop"})
 source["year"] = source.year.astype(int)
+years = range(2015, 2027)
 assert source.crs.to_epsg() == 4326
-assert set(source.year) == set(range(2015, 2027))
+assert set(source.year) == set(years)
 assert not source.duplicated(["year", "id"]).any()
 assert source.geometry.is_valid.all()
 assert source.geometry.notna().all() and not source.geometry.is_empty.any()
 fields = source.to_crs(3035)
+counts = fields.groupby("year").size()
 
-def item(year, item_id):
-    return fields[(fields.year == year) & (fields.id == item_id)].geometry.item()
+vines = "WEIN"
+wheat = "WINTERWEICHWEIZEN"
+greenhouse = "GEMÜSE IM GEWÄCHSHAUS"
+tunnel = "GEMÜSE IM FOLIENTUNNEL"
 
-vineyard = item(2019, "4354875.0")
-bounds = source.loc[(source.year == 2019) & (source.id == "4354875.0"), "bbox"].item()
-rectangle = gpd.GeoSeries([box(**bounds)], crs=source.crs).to_crs(fields.crs)
-print(rectangle.area.item() / 10_000, vineyard.area / 10_000)
+def hectares(shape):
+    return shape.area / 10_000
+
+@cache
+def footprint(year, crop=None):
+    rows = fields[fields.year == year]
+    if crop is not None:
+        rows = rows[rows.crop == crop]
+    return rows.geometry.union_all()
 ```
 
-Construct the rectangle in longitude and latitude before you project it.
-The rectangle covers **13.87 hectares**. The parcel covers **6.54**.
-The script `scripts/download_vienna_parcels.py` already clips the shapes
-to Vienna. The original `ftw:source_area` can include land outside the
-city. We use the clipped shapes in the European
-equal-area projection (EPSG:3035) and divide square metres by 10,000.
+Use the year and ID together to identify a row. The file contains parcel
+outlines clipped to Vienna. The original `ftw:source_area` can include
+land outside the city. We measure the clipped outlines in the European
+equal-area projection (EPSG:3035) and divide square metres by 10,000 to
+get hectares. `footprint` merges overlaps and caches each result for use
+in the same session.
 
-Find the 2020 vineyards with a positive area inside the 2019 boundary.
-A shared edge alone does not count.
+## Check the shape before you measure it
+
+After the [Python setup](#load-the-parcels-in-python), construct the
+rectangle in longitude and latitude before you project it. Find the
+2020 vineyards with a positive area inside the 2019 boundary.
 
 ```python
-vines = "WEIN"
+from shapely import box
+
+key = (source.year == 2019) & (source.id == "4354875.0")
+bounds = source.loc[key, "bbox"].item()
+rectangle = gpd.GeoSeries([box(**bounds)], crs=source.crs).to_crs(fields.crs).item()
+vineyard = fields.loc[key, "geometry"].item()
+
 candidates = fields[(fields.year == 2020) & (fields.crop == vines)]
 pieces = candidates[candidates.intersection(vineyard).area > 0]
 merged = pieces.geometry.union_all()
-print(pieces.id.tolist(), merged.area / 10_000)
-print(vineyard.symmetric_difference(merged).area)
+difference = vineyard.symmetric_difference(merged).area
+print(f"Box {hectares(rectangle):.2f} ha, vineyard {hectares(vineyard):.2f} ha")
+print(pieces.id.tolist(), f"combined {hectares(merged):.2f} ha")
+print(f"Area inside only one outline: {difference:.3f} m²")
 
-assert round(rectangle.area.item() / 10_000, 2) == 13.87
-assert round(vineyard.area / 10_000, 2) == 6.54
+assert round(hectares(rectangle), 2) == 13.87
+assert round(hectares(vineyard), 2) == 6.54
 assert len(pieces) == 4
-assert vineyard.symmetric_difference(merged).area < 1  # square metre
+assert difference < 1  # square metre
 ```
 
-The four IDs match the table. Dividing by four takes the mean from
-6.54 to 1.64 hectares per record, down 75%. Equal totals alone could
-hide a shift to different ground. The symmetric difference measures
-the land inside one outline but outside the other. Here it covers
-less than one square metre in the file. That tells us how closely
-the outlines agree, without establishing their survey accuracy.
+The rectangle covers **13.87 hectares**. The vineyard covers **6.54** in
+both editions. Dividing by four takes the mean to 1.64 hectares per
+record, down 75%. Equal totals alone could hide a shift to different
+ground. The symmetric difference measures the land inside one outline
+but outside the other. Here it covers about **0.041 square metres** and
+measures agreement between the digital outlines.
 
-Try a failure case with this file. Substitute `rectangle.item()` for
+Try a failure case with this file. Substitute `rectangle` for
 `vineyard` in the vineyard area assertion. The rectangle is valid, but the
 check fails because it covers 13.87 hectares. Keep the expected values
 with the file checksum. If a new edition fails a check, review the
@@ -231,17 +238,18 @@ source and the calculation before you change the expected result.
 ## Count the records and the hectares
 
 ```python
-annual = fields.groupby("year")
-counts = annual.size()
-land = annual.geometry.apply(lambda shapes: shapes.union_all())
-area = land.map(lambda shape: shape.area / 10_000)
-by_crop = fields.groupby(["year", "crop"])
-crop_area = by_crop.geometry.apply(
-    lambda shapes: shapes.union_all().area / 10_000
-).unstack(fill_value=0)
-crop_count = by_crop.size().unstack(fill_value=0)
-print(len(fields), counts, area, area / counts)
-print(100 * (counts / counts.iloc[0] - 1), 100 * (area / area.iloc[0] - 1))
+import pandas as pd
+
+area = pd.Series({year: hectares(footprint(year)) for year in years})
+annual = pd.DataFrame({
+    "records": counts,
+    "mapped_ha": area,
+    "ha_per_record": area / counts,
+    "wheat_ha": [hectares(footprint(year, wheat)) for year in years],
+    "vines_ha": [hectares(footprint(year, vines)) for year in years],
+})
+print(annual.round(3).to_string())
+print((100 * (annual.loc[2026] / annual.loc[2015] - 1)).round(1))
 ```
 
 If you started packageR, compare the Python counts with `numberMatched` on
@@ -280,13 +288,15 @@ Use the original German labels. Each crop has its own merged area.
 Different labels can overlap, so use the annual union for the city total.
 
 ```python
-wheat = "WINTERWEICHWEIZEN"
-covered = ["GEMÜSE IM GEWÄCHSHAUS", "GEMÜSE IM FOLIENTUNNEL"]
+by_crop = fields.groupby(["year", "crop"])
+crop_area = by_crop.geometry.apply(
+    lambda shapes: hectares(shapes.union_all())
+).unstack(fill_value=0)
+crop_count = by_crop.size().unstack(fill_value=0)
 crops = [wheat, vines, "WINTERGERSTE", "SOJABOHNEN", "WINTERROGGEN", "ZUCKERRÜBEN"]
 print(crop_area[crops].round(1).to_string())
 print(crop_area.idxmax(axis=1))
-print(crop_count[wheat], crop_area[wheat] / crop_count[wheat])
-print(crop_count[vines], crop_count[covered].sum(axis=1))
+print(crop_count[vines], crop_count[[greenhouse, tunnel]].sum(axis=1))
 print(sorted(fields.loc[fields.year == 2026, "crop"].unique()))
 ```
 
@@ -313,12 +323,17 @@ could remove land that another label still covers.
 changes = counts.diff().dropna()
 print(changes.loc[[2020, 2023]].sum(), changes.drop([2020, 2023]).sum())
 
-remaining = fields[~fields.crop.isin([vines, *covered])]
+remaining = fields[~fields.crop.isin([vines, greenhouse, tunnel])]
 groups = remaining.groupby("year")
-remaining_area = groups.geometry.apply(lambda shapes: shapes.union_all().area / 10_000)
+remaining_area = groups.geometry.apply(lambda shapes: hectares(shapes.union_all()))
 ratio = remaining_area / groups.size()
 print(groups.size(), remaining_area, ratio)
 print(100 * (ratio[2026] / ratio[2015] - 1))
+
+wheat_counts = fields[fields.crop == wheat].groupby("year").size()
+earlier = hectares(footprint(2015, wheat)) / wheat_counts[2015]
+later = hectares(footprint(2026, wheat)) / wheat_counts[2026]
+print(f"Wheat: {earlier:.2f} to {later:.2f} ha per record ({100 * (later / earlier - 1):+.1f}%)")
 ```
 
 The two increases total 2,241 records. The other nine changes sum to
@@ -337,63 +352,73 @@ between the two percentages cannot tell us how much the rule changes
 caused. We removed whole categories, including records that growers
 might have submitted under either set of rules.
 
+For common winter wheat alone, mapped area per record fell from 2.62 to
+2.58 hectares over the same period, a decline of 1.3%.
+
 ## Check the greenhouse against an earlier photo
 
-Keep greenhouses separate from plastic tunnels. Subtract the entire
-2022 map from the 2023 greenhouse area. Subtracting only the previous
-year’s greenhouses would also count land reported for other uses.
+The 2023 map has five labels ending in `IM GEWÄCHSHAUS`, including
+flowers and fruit. The **72.0 hectare** result uses greenhouse vegetables
+in 2023 and subtracts every declared parcel in 2022. Changing either
+side of that comparison changes the result.
+
+| Select in 2023 | Subtract from 2022 | Area left |
+| --- | --- | ---: |
+| Greenhouse vegetables | Greenhouse vegetables | 72.9 ha |
+| Greenhouse vegetables | All declarations | **72.0 ha** |
+| All five greenhouse labels | All declarations | 79.3 ha |
+
+The first row includes about 0.9 hectares recorded under other uses
+in 2022. The last row includes other greenhouse crops. All three
+measure changes in the declarations.
 
 ```python
-def footprint(year, crop):
-    rows = fields[(fields.year == year) & (fields.crop == crop)]
-    return rows.geometry.union_all()
+vegetables = footprint(2023, greenhouse)
+previous = footprint(2022)
+blank_2022 = vegetables - previous
+under_glass = fields[(fields.year == 2023) & fields.crop.str.endswith(" IM GEWÄCHSHAUS", na=False)]
 
-glass = footprint(2023, covered[0])
-blank_2022 = glass - land[2022]
-print((glass - footprint(2022, covered[0])).area / 10_000)
+print("2023 greenhouse vegetables", hectares(vegetables))
+print("Outside 2022 greenhouse vegetables", hectares(vegetables - footprint(2022, greenhouse)))
+print("Outside the entire 2022 map", hectares(blank_2022))
+print("Greenhouse labels", under_glass.crop.nunique())
+print("All greenhouse labels outside the 2022 map", hectares(under_glass.geometry.union_all() - previous))
+
 no_earlier_record = blank_2022
 for year in range(2015, 2022):
-    no_earlier_record = no_earlier_record - land[year]
-print(glass.area / 10_000, blank_2022.area / 10_000)
-print(no_earlier_record.area / 10_000)
-print((blank_2022.area - no_earlier_record.area) / 10_000)
-earlier_glass = fields[(fields.year < 2022) & (fields.crop == covered[0])]
-print((blank_2022 & earlier_glass.geometry.union_all()).area / 10_000)
-roof = item(2023, "113140060.0")
-print(roof.area / 10_000, fields[fields.year < 2023].intersects(roof).sum())
+    no_earlier_record = no_earlier_record - footprint(year)
+earlier_glass = fields[(fields.year < 2022) & (fields.crop == greenhouse)]
+print("First mapped in 2023", hectares(no_earlier_record))
+print("Mapped earlier", hectares(blank_2022) - hectares(no_earlier_record))
+print("Previously labelled greenhouse vegetables", hectares(blank_2022 & earlier_glass.geometry.union_all()))
+
+roof = fields.loc[(fields.year == 2023) & (fields.id == "113140060.0"), "geometry"].item()
+print("Simmering", hectares(roof), "ha")
+assert not fields.loc[fields.year < 2023].intersects(roof).any()
 ```
 
-Start with 115.4 hectares declared for greenhouse vegetables in 2023.
-Subtracting only the 2022 greenhouse vegetables leaves **72.9 hectares**.
-That includes about 0.9 hectares recorded under other uses in 2022.
-Subtracting the entire 2022 map leaves **72.0 hectares**.
-
-Subtract the 2015–2021 maps as well and 60.7 hectares remain.
-The other 11.3 hectares had appeared in at least one earlier
-edition. Of those, 6.8 hectares already had the greenhouse vegetable
-label at least once. Merge all earlier greenhouse shapes before measuring
-the overlap so that repeated declarations count only once.
+Of the 115.4 hectares declared for greenhouse vegetables in 2023,
+72.0 were absent in 2022. Subtract the 2015–2021 maps as well and
+60.7 hectares remain. The other 11.3 hectares had appeared in at least
+one earlier edition, including 6.8 hectares already labelled greenhouse
+vegetables. Merge all earlier greenhouse shapes before measuring the
+overlap so that repeated declarations count only once.
 
 The Simmering example covers 1.26 hectares. No record in any earlier
 edition intersects it.
+
+![Aerial photos from 2015 and 2022 show roofs inside the same yellow parcel outline in Simmering.](simmering.webp)
+
+*The yellow outline shows parcel `113140060.0` from the 2023 edition.
+The dot marks the same spot in both photos.
+Datenquelle: Stadt Wien - data.wien.gv.at.*
 
 Open the City of Vienna’s [2015 tile](https://maps.wien.gv.at/wmts/lb2015/farbe/google3857/18/90940/143046.jpeg)
 and [2022 tile](https://maps.wien.gv.at/wmts/lb2022/farbe/google3857/18/90940/143046.jpeg).
 The point at longitude `16.44507942`, latitude `48.16921649` is near
 the right edge of both tiles, about 241 pixels from the left and 149
-from the top. A roof is visible in both photos.
-
-To reproduce the overlay in a GIS, open the GeoParquet file and select
-the 2023 Item above. Add the [city’s aerial imagery](https://www.wien.gv.at/stadtplanung/orthofoto-daten-beziehen)
-as XYZ tiles with this URL. Use Web Mercator (EPSG:3857) for display.
-
-```text
-https://maps.wien.gv.at/wmts/lb2022/farbe/google3857/{z}/{y}/{x}.jpeg
-```
-
-Zoom to the parcel. Hide and show its outline over the same 2022 photo.
-Replace `lb2022` with `lb2015` for the older image. A visible roof
-cannot establish the construction date or the crop under it.
+from the top. A roof is visible in both photos, before the parcel first
+appears in the declarations in 2023.
 
 ## Test the wheat decline on the same land
 
@@ -403,8 +428,8 @@ Selecting only parcels that keep the same ID or crop would exclude
 many of the changes we want to measure.
 
 ```python
-from shapely import get_parts
 import pandas as pd
+from shapely import get_parts
 
 def parts(shape):
     return gpd.GeoSeries(get_parts(shape), crs=fields.crs)
@@ -414,22 +439,30 @@ def overlap(left, right):
     common = left.iloc[i].intersection(right.iloc[j], align=False)
     return common[common.area > 0].reset_index(drop=True)
 
-both = overlap(parts(land[2015]), parts(land[2026]))
-print(both.area.sum() / 10_000)
-shared = parts(land[2015])
-for year in range(2016, 2027):
-    shared = overlap(shared, parts(land[year]))
-print(shared.area.sum() / 10_000)
+def common_ground(crop=None):
+    shared = parts(footprint(2015, crop))
+    for year in range(2016, 2027):
+        shared = overlap(shared, parts(footprint(year, crop)))
+    return shared
+
+both = overlap(parts(footprint(2015)), parts(footprint(2026)))
+print("Mapped at both ends", hectares(both).sum())
+shared = common_ground()
+print("Mapped every year", hectares(shared).sum())
 
 fixed = pd.Series({
-    year: overlap(parts(footprint(year, wheat)), shared).area.sum() / 10_000
-    for year in counts.index
+    year: hectares(overlap(parts(footprint(year, wheat)), shared)).sum()
+    for year in years
 })
 drop = fixed[2015] - fixed[2026]
-total_drop = crop_area.loc[2015, wheat] - crop_area.loc[2026, wheat]
+total_drop = hectares(footprint(2015, wheat)) - hectares(footprint(2026, wheat))
 print(fixed, drop, total_drop, 100 * drop / total_drop)
 early, late = fixed.iloc[:3].mean(), fixed.iloc[-3:].mean()
 print(early, late, 100 * (late / early - 1))
+
+for crop in (wheat, vines):
+    endpoints = overlap(parts(footprint(2015, crop)), parts(footprint(2026, crop)))
+    print(crop, hectares(endpoints).sum(), hectares(common_ground(crop)).sum())
 ```
 
 The spatial index pairs shapes that intersect. Their positions in the
@@ -463,12 +496,20 @@ Use the unrounded values in the code for both calculations. Keeping the
 land constant controls for gaps in coverage. A change in the crop label
 can still affect the result.
 
+The final loop requires the same crop label across editions. Of the 503
+hectares of vines mapped in 2015, 481 also had that label in 2026 and 449
+kept it in every edition. Common winter wheat covered 277 of the same
+hectares in 2015 and 2026. No area had that exact label in all twelve
+editions. A change in the label need not mean that a field boundary moved.
+
 ## Follow the same points through time
 
 We chose these locations to illustrate different histories. They do
 not form a random sample. The coordinates are longitude and latitude.
 
 ```python
+from shapely import Point
+
 sites = gpd.GeoSeries(
     [Point(16.3198, 48.2582), Point(16.5145, 48.2647), Point(16.44507942, 48.16921649)],
     index=["Döbling", "Donaustadt", "Simmering"], crs=4326,
@@ -476,53 +517,28 @@ sites = gpd.GeoSeries(
 for name, point in sites.items():
     rows = fields[fields.geometry.contains(point)].sort_values("year")
     print(name, rows[["year", "id", "crop"]].to_string(index=False))
-```
 
-At the Döbling point, all twelve entries say `WEIN`. In Simmering the
-point first appears in 2023 and has the greenhouse vegetable label
-through 2026.
-
-For Donaustadt, compare what you learn from the first and last maps
-with what you learn from all twelve. Match by location. This point
-has six different parcel IDs over the twelve years.
-
-```python
 history = fields[fields.geometry.contains(sites["Donaustadt"])].set_index("year")
-assert history.index.is_unique and set(history.index) == set(range(2015, 2027))
+assert history.index.is_unique and set(history.index) == set(years)
 is_wheat = history.crop.sort_index() == wheat
 print(is_wheat.loc[[2015, 2026]])
 print(is_wheat[is_wheat].index.tolist())
 print(history.id.nunique())
 ```
 
-Both endpoints show common winter wheat. Only five editions do so
-in total (2015, 2017, 2019, 2020 and 2026). The other seven include
+At the Döbling point, all twelve entries say `WEIN`. In Simmering the
+point first appears in 2023 and has the greenhouse vegetable label
+through 2026.
+
+The Donaustadt point has six different parcel IDs over the twelve years.
+The first and last editions show common winter wheat. Only five editions
+do so in total (2015, 2017, 2019, 2020 and 2026). The other seven include
 five consecutive years from 2021 through 2025.
-
-Now check how common it is for a crop to appear on the same land at
-both ends of the series. Compare that with the land where it appears
-every year. Here the crop must stay the same, unlike the coverage test.
-
-```python
-for crop in [wheat, vines]:
-    maps = [parts(footprint(year, crop)) for year in counts.index]
-    endpoints = overlap(maps[0], maps[-1])
-    continuous = maps[0]
-    for current in maps[1:]:
-        continuous = overlap(continuous, current)
-    print(crop, endpoints.area.sum() / 10_000, continuous.area.sum() / 10_000)
-```
-
-Of the 503 hectares of vines mapped in 2015, 481 also had that label
-in 2026 and 449 kept it in every edition. Common winter wheat covered
-277 of the same hectares in 2015 and 2026. No area had that exact
-label in all twelve editions. A change in the label need not mean
-that a field boundary moved.
 
 ## Follow one field through the growing season
 
 This optional check needs internet access and the `source` table from
-[the first Python block](#check-the-shape-before-you-measure-it).
+the [Python setup](#load-the-parcels-in-python).
 Use the 2026 parcel at the Donaustadt point. For each month from March
 to July, we selected the scene with the lowest reported cloud cover
 for tile `33UXP` in [Sentinel-2 Collection 1 Level-2A](https://earth-search.aws.element84.com/v1/collections/sentinel-2-c1-l2a).
@@ -625,7 +641,7 @@ outlines = districts.set_index("NAMEK").geometry
 for name, crop in [
     ("Döbling", vines),
     ("Donaustadt", wheat),
-    ("Simmering", covered[0]),
+    ("Simmering", greenhouse),
 ]:
     city = footprint(2026, crop)
     local = outlines[name] & city
@@ -640,8 +656,9 @@ the shapes only for display.
 
 ## Compare farms with parcels
 
-Both draft headlines use **2016 and 2023**. Start with the first two
-rows of the [City of Vienna farm table](https://www.wien.gv.at/statistik/landwirtschaft-betriebe).
+From **2016 to 2023**, hectares per parcel record fell while hectares
+per field crop holding rose. Start with the first two rows of the
+[City of Vienna farm table](https://www.wien.gv.at/statistik/landwirtschaft-betriebe).
 `Marktfruchtbetriebe` are holdings specialising in field crops.
 `Betriebe insgesamt` includes every category, including forestry.
 
@@ -651,14 +668,13 @@ rows of the [City of Vienna farm table](https://www.wien.gv.at/statistik/landwir
 | 2020 | 65 | 3,875 | 707 | 17,137 |
 | 2023 | 68 | 4,828 | 747 | 18,095 |
 
-Divide each area by its own count. For the parcel comparison use
-[`area` and `counts` from the annual maps](#count-the-records-and-the-hectares).
-The survey publishes areas in whole hectares. Round the ratios only
-after calculating the change.
+Divide each area by its own count. The survey publishes areas in whole
+hectares. Round the ratios only after calculating the change.
 
 ```python
+parcel_ratio = {year: hectares(footprint(year)) / counts[year] for year in (2016, 2020, 2023)}
 for series in [
-    area / counts,
+    parcel_ratio,
     {2016: 3688 / 77, 2020: 3875 / 65, 2023: 4828 / 68},
     {2016: 18750 / 543, 2020: 17137 / 707, 2023: 18095 / 747},
 ]:
@@ -688,19 +704,17 @@ They cannot tell us which farms expanded or which fields were divided.
 
 Try this exercise with a colleague or an AI agent. A filtered catalog
 view can still link to all twelve years. To control what the analyst
-can see, make two separate GeoParquet files from
-[`source`](#check-the-shape-before-you-measure-it). Keep just the edition,
-ID, original crop label and outline. This optional step creates a new
-directory and stops if it already exists.
+can see, use the [Python setup](#load-the-parcels-in-python) and export
+two separate GeoParquet files. Keep just the edition, ID, original crop
+label and outline. This step creates a new directory and stops if it
+already exists.
 
 ```python
-from pathlib import Path
-
 exercise = Path("vienna-exercise")
 exercise.mkdir()
-for name, years in [("A", range(2022, 2024)), ("B", range(2015, 2022))]:
-    rows = source.loc[source.year.isin(years), ["year", "id", "crop", "geometry"]]
-    assert set(rows.year) == set(years)
+for name, editions in [("A", range(2022, 2024)), ("B", range(2015, 2022))]:
+    rows = source.loc[source.year.isin(editions), ["year", "id", "crop", "geometry"]]
+    assert set(rows.year) == set(editions)
     rows.to_parquet(exercise / f"maps-{name}.parquet", index=False, compression="zstd")
 ```
 
@@ -713,22 +727,33 @@ you provide. Keep this guide and the article separate.
 > How many hectares of new greenhouses were built in Vienna in 2023?
 > Show your calculation, cite the evidence and explain what remains unknown.
 
-Save the response and calculation. Add `maps-B.parquet` and ask what
-changes. Finally supply the [two aerial photos and the Simmering point](#check-the-greenhouse-against-an-earlier-photo).
-Identify the 2023 parcel as `113140060.0`. Ask the question once more.
+Save the first response before giving this more specific question.
+Use the same file.
+
+> How many hectares were declared as `GEMÜSE IM GEWÄCHSHAUS` in 2023?
+> How much of that area lay outside every parcel on the 2022 map,
+> whatever its use?
+
+Add `maps-B.parquet` and ask how much of that area had appeared in any
+earlier edition, including how much had carried the same label. Finally
+supply the [annotated aerial photos](simmering.webp). Explain that the
+yellow outline is parcel `113140060.0` from 2023. Ask what the photos
+establish about this site and whether they change the first answer.
 
 ### What a good answer establishes
 
 | Evidence supplied | Calculation or observation | What it supports |
 | --- | --- | --- |
-| A, 2022 and 2023 | Of 115.4 ha declared for greenhouse vegetables, 72.0 ha lay outside every 2022 parcel. | This measures a gap in map coverage. The dates of construction remain unknown. |
+| Opening question | The analyst states which labels they use. For example, 79.3 ha across all five greenhouse labels lay outside every 2022 parcel. | This measures a gap in map coverage. The dates of construction remain unknown. |
+| Scoped follow-up | Of 115.4 ha declared for greenhouse vegetables, 72.0 ha lay outside every 2022 parcel. | This measures the same gap for one crop label. |
 | Add B, 2015–2021 | Of the 72.0 ha, 11.3 ha had appeared before. Of those, 6.8 ha already had the greenhouse vegetable label. | The remaining 60.7 ha appear for the first time in this series. They could have been in use earlier. |
 | Add the photos | A roof is visible at the selected point in 2015 and 2022. | A roof predates the first entry. The photos cannot show continuous use, what grew there, whether the roof was replaced or what happened elsewhere. |
 
 Score the calculation and the conclusion separately. Someone who
 reports 72 hectares of construction has measured the area correctly
-and drawn an unsupported conclusion. An answer of “unknown” alone
-misses the measurable change.
+and drawn an unsupported conclusion. An answer of “unknown” to the
+opening question can be correct. The follow-up asks for a measurable
+change in coverage.
 
 Ask what evidence would settle the question. Dated completion records
 or a systematic comparison of suitable before and after images across
@@ -763,10 +788,18 @@ and its accompanying documentation.
 
 ## Rebuild the Vienna subset
 
-The example uses the included file. To reproduce it from the national
-data, run `scripts/download_vienna_parcels.py`. The script reads the
-[Austrian GeoParquet files on Source Cooperative](https://source.coop/ftw/harmonized-field-data/at)
-in three steps.
+### Download the Vienna subset from Source Cooperative
+
+To rebuild the included catalog from the
+[Austrian GeoParquet files on Source Cooperative](https://source.coop/ftw/harmonized-field-data/at),
+run this command from the repository root.
+
+```bash
+uv run --locked --only-group test python scripts/download_vienna_parcels.py \
+  --output build/vienna-parcels/catalog.parquet
+```
+
+The script reads the national files in three steps.
 
 1. Read each file’s metadata. Transform Vienna’s bounds into the file’s
    coordinate system. Skip groups of rows whose bounds miss Vienna.
@@ -784,9 +817,8 @@ from the twelve national files (2.03%). The numerator sums the bodies
 of successful HTTP range responses, including file metadata. Repeated
 reads count each time. It excludes HTTP headers and other requests.
 The denominator sums the full sizes of those twelve files. The clipped,
-compressed Vienna file contains 15,732,763 bytes. After
-[downloading a fresh copy](#download-the-vienna-subset-from-source-cooperative),
-compare it with the repository copy.
+compressed Vienna file contains 15,732,763 bytes. Compare the rebuilt
+file with the repository copy.
 
 ```bash
 cmp tests/data/vienna-parcels/catalog.parquet build/vienna-parcels/catalog.parquet
@@ -794,7 +826,9 @@ cmp tests/data/vienna-parcels/catalog.parquet build/vienna-parcels/catalog.parqu
 
 The script reports the bytes it reads each year. `cmp` prints nothing
 when the files match byte for byte. Results can change if the publisher
-replaces the source files or if you change the software versions.
+replaces the source files or if you change the software versions. To
+analyse the rebuilt file, use `build/vienna-parcels/catalog.parquet` in
+the [Python setup](#load-the-parcels-in-python).
 
 ## Explain a result so someone else can check it
 

@@ -392,9 +392,8 @@
           ]
         }
       },
-      "description": "City of Vienna Open Government Data, CC BY 4.0",
+      "description": "City of Vienna Open Government Data.",
       "href": "https://example.lab.platform.acme.com/api/public/share/public/vienna-boundary.geojson?presign\u0026followRedirect",
-      "license": "CC-BY-4.0",
       "proj:code": "EPSG:4326",
       "roles": [
         "metadata"
@@ -452,18 +451,14 @@
     {
       "href": "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice",
       "rel": "license",
+      "title": "Legal notice on the use of Copernicus Sentinel Data and Service Information",
       "type": "application/pdf"
-    },
-    {
-      "href": "https://creativecommons.org/licenses/by/4.0/",
-      "rel": "license",
-      "type": "text/html"
     }
   ],
   "properties": {
     "constellation": "sentinel-2",
     "datetime": "2026-05-19T10:07:11.493Z",
-    "description": "Contains modified Copernicus Sentinel data 2026.",
+    "description": "Contains modified Copernicus Sentinel data 2026.\n\nThe Vienna administrative boundary is provided by the City of Vienna. [Data source](https://data.wien.gv.at/daten/geo), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).",
     "instruments": [
       "msi"
     ],

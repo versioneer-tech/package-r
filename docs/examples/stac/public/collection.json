@@ -48,12 +48,8 @@
     {
       "href": "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice",
       "rel": "license",
+      "title": "Legal notice on the use of Copernicus Sentinel Data and Service Information",
       "type": "application/pdf"
-    },
-    {
-      "href": "https://creativecommons.org/licenses/by/4.0/",
-      "rel": "license",
-      "type": "text/html"
     },
     {
       "href": "https://example.lab.platform.acme.com/api/public/catalog/public/items",
