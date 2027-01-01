@@ -43,7 +43,7 @@ repos:
         exclude: ^tests/data/
 
   - repo: https://github.com/AleksaC/hadolint-py
-    rev: 6e7504451511eaeb62a3e7f14d63b0296cbf86eb # v2.15.1
+    rev: fa7bed0c49a59784f9e6f81eb4cfd94a71df840d # v2.18.0
     hooks:
       - id: hadolint
 
