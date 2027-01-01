@@ -1084,7 +1084,7 @@ test = [
     { name = "pystac-client" },
     { name = "rasterio" },
     { name = "requests" },
-    { name = "stac-check", specifier = "==1.14.0" },
+    { name = "stac-check", specifier = "==2.1.0" },
     { name = "stac-geoparquet" },
 ]
 tools = [
@@ -2503,7 +2503,7 @@ wheels = [
 
 [[package]]
 name = "stac-check"
-version = "1.14.0"
+version = "2.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
@@ -2513,9 +2513,9 @@ dependencies = [
     { name = "requests" },
     { name = "stac-valid" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/56/aa/5c38e2a4000a5b19cc65f23fdbde04836e4e21c9e78ee431a40a19e888cd/stac_check-1.14.0.tar.gz", hash = "sha256:6f0fe43fa3d4cff79ffc48f874a7ccce1074b4b367813a69ab669322b07135f0", size = 49792, upload-time = "2026-05-02T11:28:07.344Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/cc/f8/92de331cefe3fe15e09a4d7da895b9618a51bc2c04a324841b78b77f7af7/stac_check-2.1.0.tar.gz", hash = "sha256:345f74a6cf15d81e48e4e85fc0c6e75db951759d2e9f428b72c74f8636d9d239", size = 69943, upload-time = "2026-11-28T15:24:06.812Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/be/13/94b8bc8ebe9be748b42d3c62cc87932c9afb1aced3f789cbf62ea3c22b9b/stac_check-1.14.0-py3-none-any.whl", hash = "sha256:405c5bc717c8bff02dec7bea848de552665d124c68d3108007df83d5d130c7f6", size = 36917, upload-time = "2026-05-02T11:28:06.031Z" },
+    { url = "https://files.pythonhosted.org/packages/d8/28/cbac2f8cd1879111cf2b9b1432ff16693342c7d680a26b7190b0e3e4373c/stac_check-2.1.0-py3-none-any.whl", hash = "sha256:943f3bbc70d947db26f9f52a9bbeb4ba23b64008fdcc971a82ab47ea4d632bc6", size = 47080, upload-time = "2026-11-28T15:24:05.684Z" },
 ]
 
 [[package]]
@@ -2543,7 +2543,7 @@ wheels = [
 
 [[package]]
 name = "stac-valid"
-version = "4.2.2"
+version = "4.9.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
@@ -2554,9 +2554,9 @@ dependencies = [
     { name = "requests" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/78/c9/7d17eebb972e0bf3f5ca61433a6f04b41a5099ee2bdd17c13d93ef7f8816/stac_valid-4.2.2.tar.gz", hash = "sha256:155c88423c40a86dcb1b20e6f48f279cc581b7cc43b3e54e3fb2b00003c2c211", size = 80165, upload-time = "2026-04-29T11:42:40.78Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/dc/ac/116a2c805aa349201c20bcf4925ac37dc1afec33118362888b522252ec3f/stac_valid-4.9.1.tar.gz", hash = "sha256:82bdcc60f6f16bae9f55dd6427ee69496b3c7887195a2c463495e94c8ffb3615", size = 127582, upload-time = "2026-12-03T03:48:27.682Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3e/a6/b7a3774c13236af1099234edc13aae4aa3dc26bfe8f570beee6e1ddb9f7d/stac_valid-4.2.2-py3-none-any.whl", hash = "sha256:0e5d69c65f8e46dc725741cda2113a444f11baed6582919d58ed8a5666868d7f", size = 46772, upload-time = "2026-04-29T11:42:39.575Z" },
+    { url = "https://files.pythonhosted.org/packages/c6/36/7763255c86447eaf5bbeceddb6a2310fc9b0480fe65838bba325fe1287bf/stac_valid-4.9.1-py3-none-any.whl", hash = "sha256:eacb5ea75866a01b5bd2c3424e08efac278f20c58a55a2b8ba08eb896deef092", size = 68121, upload-time = "2026-12-03T03:48:25.732Z" },
 ]
 
 [[package]]
