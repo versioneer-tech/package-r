@@ -22,7 +22,7 @@ test = [
   "rasterio",
   "requests",
   "stac-geoparquet",
-  "stac-check==1.14.0",
+  "stac-check==2.1.0",
 ]
 
 [tool.uv]
